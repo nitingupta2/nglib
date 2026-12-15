@@ -1,3 +1,16 @@
+# nglib 1.4.0
+
+Dependency updates:
+
+* Requires R >= 4.2.0 (was 4.1.0), the minimum that 'visdat' now needs.
+* Every package dependency now has a minimum version, set to the current
+  release the package is tested against: 'tidyverse' 2.0.0, 'ggplot2' 4.0.5,
+  'dplyr' 1.2.1, 'tidyr' 1.3.2, 'purrr' 1.3.0, 'forcats' 1.0.1,
+  'magrittr' 2.0.5, 'scales' 1.4.0, 'glue' 1.8.1, 'rlang' 1.3.0,
+  'ggridges' 0.5.7, 'ggrepel' 0.9.8, 'stringr' 1.6.0, 'tibble' 3.3.1,
+  'visdat' 0.6.1 and, for tests, 'testthat' 3.3.2.
+* Documentation regenerated with 'roxygen2' 8.1.2.
+
 # nglib 1.3.0
 
 New EDA plot:

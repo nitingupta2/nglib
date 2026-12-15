@@ -1,7 +1,7 @@
 Package: nglib
 Type: Package
 Title: Plotting Themes, Color Scales and Exploratory Data Analysis Plots
-Version: 1.3.0
+Version: 1.4.0
 Authors@R:
     person("Nitin", "Gupta", , "7339049+nitingupta2@users.noreply.github.com", role = c("aut", "cre", "cph"))
 Description: Provides the 'ggplot2' themes theme_quant() and theme_poster(), custom
@@ -12,29 +12,29 @@ Description: Provides the 'ggplot2' themes theme_quant() and theme_poster(), cus
 License: MIT + file LICENSE
 Encoding: UTF-8
 Depends:
-    R (>= 4.1.0),
-    tidyverse,
-    ggplot2 (>= 3.5.0),
-    dplyr,
-    tidyr,
-    purrr,
-    forcats,
-    magrittr,
-    scales,
-    glue,
-    rlang,
-    ggridges
+    R (>= 4.2.0),
+    tidyverse (>= 2.0.0),
+    ggplot2 (>= 4.0.5),
+    dplyr (>= 1.2.1),
+    tidyr (>= 1.3.2),
+    purrr (>= 1.3.0),
+    forcats (>= 1.0.1),
+    magrittr (>= 2.0.5),
+    scales (>= 1.4.0),
+    glue (>= 1.8.1),
+    rlang (>= 1.3.0),
+    ggridges (>= 0.5.7)
 Imports:
-    ggrepel (>= 0.9.0),
+    ggrepel (>= 0.9.8),
     grDevices,
     graphics,
     stats,
-    stringr,
-    tibble,
+    stringr (>= 1.6.0),
+    tibble (>= 3.3.1),
     utils,
-    visdat
+    visdat (>= 0.6.1)
 Suggests:
-    testthat (>= 3.0.0)
+    testthat (>= 3.3.2)
 Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2
