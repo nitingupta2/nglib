@@ -18,7 +18,8 @@ A ggplot object.
 }
 \description{
 BIVARIATE (categorical-categorical): for each category of \code{feature_cat1},
-the proportion of each category of \code{feature_cat2}.
+the proportion of its rows in each category of \code{feature_cat2}. Missing
+values of \code{feature_cat2} are counted and drawn in grey.
 }
 \examples{
 eda_plot_stacked_bar(ggplot2::mpg, "class", "drv")

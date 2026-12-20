@@ -1,3 +1,15 @@
+# nglib 1.4.1
+
+Bug fixes:
+
+* `eda_plot_stacked_bar()` drew wrong proportions whenever the categories of
+  `feature_cat2` differed in overall size: common categories were shrunk and
+  rare ones enlarged. Segments are now the shares within each bar. Charts made
+  with earlier versions should be regenerated.
+* `eda_plot_stacked_bar()` now draws missing values of `feature_cat2` in grey
+  instead of leaving a gap, gives a numeric `feature_cat1` one axis label per
+  category, and titles the axis "Proportion".
+
 # nglib 1.4.0
 
 Dependency updates:

@@ -69,10 +69,43 @@ test_that("ordered factors keep their order", {
     expect_equal(levels(p$data$x), levels(diamonds$cut))
 })
 
-test_that("stacked bar proportions sum to one per category", {
-    b <- ggplot2::ggplot_build(eda_plot_stacked_bar(mpg, "class", "drv"))$data[[1]]
-    sums <- tapply(b$ymax - b$ymin, b$x, sum)
-    expect_true(all(abs(sums - 1) < 1e-8))
+# Drawn segment lengths as a bar-by-fill matrix, without dimnames
+stacked_bar_shares <- function(p) {
+    b <- ggplot2::ggplot_build(p)$data[[1]]
+    fills <- quant_pal("metro")(nlevels(p$data$y))
+    shares <- tapply(b$ymax - b$ymin,
+                     list(factor(as.integer(b$x)), factor(b$fill, levels = fills)), sum)
+    shares[is.na(shares)] <- 0
+    unname(shares)
+}
+
+test_that("stacked bar segments are the shares within each bar", {
+    # Both groups are 90% yes, so the size of a fill category must not matter
+    df <- data.frame(g = rep(c("g1", "g2"), each = 100),
+                     f = rep(rep(c("yes", "no"), c(90, 10)), 2))
+    expect_equal(stacked_bar_shares(eda_plot_stacked_bar(df, "g", "f")),
+                 rbind(c(0.1, 0.9), c(0.1, 0.9)))
+
+    expect_shares <- function(df, cat1, cat2) {
+        expected <- prop.table(table(df[[cat1]], df[[cat2]]), 1)
+        expect_equal(stacked_bar_shares(eda_plot_stacked_bar(df, cat1, cat2)),
+                     unname(unclass(expected)), ignore_attr = TRUE)
+    }
+    expect_shares(mpg, "class", "drv")
+    expect_shares(diamonds, "clarity", "cut")
+    expect_shares(mtcars, "cyl", "gear")
+})
+
+test_that("stacked bar shows missing fill values in grey", {
+    df <- data.frame(g = rep("a", 4), f = c("u", "u", "v", NA))
+    b <- ggplot2::ggplot_build(eda_plot_stacked_bar(df, "g", "f"))$data[[1]]
+    expect_equal((b$ymax - b$ymin)[b$fill %in% "grey85"], 0.25)
+})
+
+test_that("stacked bar treats a numeric feature as categories", {
+    p <- eda_plot_stacked_bar(mtcars, "cyl", "gear")
+    expect_equal(levels(p$data$x), c("4", "6", "8"))
+    expect_equal(p$labels$y, "Proportion")
 })
 
 test_that("multivariate plots build", {

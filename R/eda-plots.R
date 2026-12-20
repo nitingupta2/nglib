@@ -426,7 +426,8 @@ eda_plot_density <- function(dfInput, feature_cat, feature_num, alpha = 0.9, xLo
 #' Stacked proportions of one categorical feature by another
 #'
 #' BIVARIATE (categorical-categorical): for each category of `feature_cat1`,
-#' the proportion of each category of `feature_cat2`.
+#' the proportion of its rows in each category of `feature_cat2`. Missing
+#' values of `feature_cat2` are counted and drawn in grey.
 #'
 #' @inheritParams eda_plot_histograms
 #' @param feature_cat1 Name of the categorical column on the axis.
@@ -440,13 +441,15 @@ eda_plot_density <- function(dfInput, feature_cat, feature_num, alpha = 0.9, xLo
 #' eda_plot_stacked_bar(ggplot2::mpg, "class", "drv")
 eda_plot_stacked_bar <- function(dfInput, feature_cat1, feature_cat2) {
     df <- data.frame(x = dfInput[[feature_cat1]], y = dfInput[[feature_cat2]]) %>%
-        mutate(y = as.factor(y))
+        mutate(x = as.factor(x), y = as.factor(y))
 
+    # position = "fill" scales the counts within each bar. after_stat(prop)
+    # would instead give shares within each fill category.
     p <- ggplot(df) +
-        geom_bar(aes(x = x, y = after_stat(prop), fill = y, group = y), position = "fill") +
+        geom_bar(aes(x = x, fill = y), position = "fill") +
         coord_flip() +
-        scale_fill_quant(palette = "metro", name = feature_cat2, discrete = TRUE) +
-        labs(title = feature_cat1, x = "")
+        scale_fill_quant(palette = "metro", name = feature_cat2, discrete = TRUE, na.value = "grey85") +
+        labs(title = feature_cat1, x = "", y = "Proportion")
 
     return(p)
 }
