@@ -10,13 +10,15 @@ eda_plot_target_correlations(
   method = c("pearson", "spearman"),
   minAbsCor = 0,
   nTop = NULL,
-  plotTitle = NULL
+  plotTitle = NULL,
+  event = NULL
 )
 }
 \arguments{
 \item{dfInput}{A data frame.}
 
-\item{feature_y}{Name of the numerical column for the y axis.}
+\item{feature_y}{Name of the target: a numerical column, or a factor,
+character or logical column with exactly two distinct non-missing values.}
 
 \item{method}{Correlation method, \code{"pearson"} or \code{"spearman"}.}
 
@@ -26,8 +28,12 @@ least this.}
 \item{nTop}{If not \code{NULL}, only show the \code{nTop} features with the largest
 absolute correlation.}
 
-\item{plotTitle}{Plot title. If \code{NULL}, a title naming the method and
-\code{feature_y} is used.}
+\item{plotTitle}{Plot title. If \code{NULL}, a title naming the method,
+\code{feature_y} and the event is used.}
+
+\item{event}{The value of a two-valued \code{feature_y} to convert to 1. If
+\code{NULL}, the default of \code{\link[=eda_plot_rate]{eda_plot_rate()}} is used for a target that isn't
+numerical: the last level of a factor, or the larger value otherwise.}
 }
 \value{
 A ggplot object, or invisibly \code{NULL} with a message if no feature
@@ -41,9 +47,15 @@ palette. Use this when a full correlation matrix has too many features to
 read. Correlations use pairwise-complete observations; features whose
 correlation is undefined (e.g. constant columns) are dropped.
 }
+\details{
+A target with two categories is converted to 1 where it equals \code{event} and
+0 otherwise, so a positive correlation means that the event is more common
+at high values of the feature.
+}
 \examples{
 eda_plot_target_correlations(mtcars, "mpg")
 eda_plot_target_correlations(ggplot2::diamonds, "price", method = "spearman")
+eda_plot_target_correlations(transform(iris, large = Sepal.Length > 6), "large")
 }
 \seealso{
 Other EDA plots:
@@ -55,17 +67,20 @@ Other EDA plots:
 \code{\link[=eda_plot_column]{eda_plot_column()}},
 \code{\link[=eda_plot_correlation_matrix]{eda_plot_correlation_matrix()}},
 \code{\link[=eda_plot_density]{eda_plot_density()}},
+\code{\link[=eda_plot_density_by_class]{eda_plot_density_by_class()}},
 \code{\link[=eda_plot_heatmap]{eda_plot_heatmap()}},
 \code{\link[=eda_plot_histograms]{eda_plot_histograms()}},
 \code{\link[=eda_plot_missing_counts]{eda_plot_missing_counts()}},
 \code{\link[=eda_plot_missing_values]{eda_plot_missing_values()}},
 \code{\link[=eda_plot_normal_qq]{eda_plot_normal_qq()}},
 \code{\link[=eda_plot_predicted_vs_actual]{eda_plot_predicted_vs_actual()}},
+\code{\link[=eda_plot_rate]{eda_plot_rate()}},
 \code{\link[=eda_plot_residuals]{eda_plot_residuals()}},
 \code{\link[=eda_plot_scatter]{eda_plot_scatter()}},
 \code{\link[=eda_plot_scatter_cat]{eda_plot_scatter_cat()}},
 \code{\link[=eda_plot_scatter_cat_facets]{eda_plot_scatter_cat_facets()}},
 \code{\link[=eda_plot_stacked_bar]{eda_plot_stacked_bar()}},
-\code{\link[=eda_plot_transforms]{eda_plot_transforms()}}
+\code{\link[=eda_plot_transforms]{eda_plot_transforms()}},
+\code{\link[=eda_plot_trend]{eda_plot_trend()}}
 }
 \concept{EDA plots}

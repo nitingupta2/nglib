@@ -18,7 +18,8 @@ eda_plot_scatter(
   yLabelsScale = waiver(),
   nLabel = 0,
   feature_id = NULL,
-  labelBy = c("leverage", "cooks")
+  labelBy = c("leverage", "cooks"),
+  nBins = NULL
 )
 }
 \arguments{
@@ -55,6 +56,11 @@ value of a point in the linear fit of \code{feature_y} on the feature, which
 is high when its x is far from the rest; or \code{"cooks"}, Cook's distance,
 which is high only when such a point also has a large residual, i.e. it
 pulls the fit.}
+
+\item{nBins}{If not \code{NULL}, the number of bins along each axis: the rows in
+each bin are counted and colored from light to dark on a log10 scale
+instead of drawing points. \code{60} works well for tens of thousands of rows.
+\code{alpha} has no effect on the bins.}
 }
 \value{
 A ggplot object.
@@ -64,21 +70,29 @@ BIVARIATE (numerical-numerical): scatter plots of \code{feature_y} against each
 of \code{vFeaturesNum}, faceted when there is more than one, with an optional
 linear fit. Optionally, the points that most influence a linear fit, such
 as a few very large houses sold at a low price, are highlighted and
-labelled.
+labelled. For large data sets, whose points merge into a solid block, set
+\code{nBins} to draw the number of rows in each small square instead.
 }
 \details{
-\code{xLog} only applies when a single feature is plotted.
+\code{xLog}, \code{xLimits} and \code{xLabelsScale} only apply when a single
+feature is plotted. Rows outside the axis limits are dropped before the
+linear fit.
 
 Influence is computed from \code{lm(y ~ x)} in each panel, on log10 scales
 where the axes are logged. Only points beyond the usual cutoff of \code{4 / n}
 (twice the mean leverage for a simple regression, or the usual Cook's
 distance cutoff) are labelled, at most \code{nLabel} per panel, the most
 influential first.
+
+The linear fit and the influence are always computed from the rows, not
+from the bins of \code{nBins}.
 }
 \examples{
 eda_plot_scatter(mtcars, c("wt", "disp", "hp"), feature_y = "mpg")
 eda_plot_scatter(ggplot2::diamonds, "carat", "price", alpha = 0.05,
                  xLog = TRUE, yLog = TRUE)
+eda_plot_scatter(ggplot2::diamonds, "carat", "price", xLog = TRUE, yLog = TRUE,
+                 nBins = 60)
 
 df <- tibble::rownames_to_column(mtcars, "car")
 eda_plot_scatter(df, "hp", "mpg", nLabel = 3, feature_id = "car")
@@ -95,17 +109,20 @@ Other EDA plots:
 \code{\link[=eda_plot_column]{eda_plot_column()}},
 \code{\link[=eda_plot_correlation_matrix]{eda_plot_correlation_matrix()}},
 \code{\link[=eda_plot_density]{eda_plot_density()}},
+\code{\link[=eda_plot_density_by_class]{eda_plot_density_by_class()}},
 \code{\link[=eda_plot_heatmap]{eda_plot_heatmap()}},
 \code{\link[=eda_plot_histograms]{eda_plot_histograms()}},
 \code{\link[=eda_plot_missing_counts]{eda_plot_missing_counts()}},
 \code{\link[=eda_plot_missing_values]{eda_plot_missing_values()}},
 \code{\link[=eda_plot_normal_qq]{eda_plot_normal_qq()}},
 \code{\link[=eda_plot_predicted_vs_actual]{eda_plot_predicted_vs_actual()}},
+\code{\link[=eda_plot_rate]{eda_plot_rate()}},
 \code{\link[=eda_plot_residuals]{eda_plot_residuals()}},
 \code{\link[=eda_plot_scatter_cat]{eda_plot_scatter_cat()}},
 \code{\link[=eda_plot_scatter_cat_facets]{eda_plot_scatter_cat_facets()}},
 \code{\link[=eda_plot_stacked_bar]{eda_plot_stacked_bar()}},
 \code{\link[=eda_plot_target_correlations]{eda_plot_target_correlations()}},
-\code{\link[=eda_plot_transforms]{eda_plot_transforms()}}
+\code{\link[=eda_plot_transforms]{eda_plot_transforms()}},
+\code{\link[=eda_plot_trend]{eda_plot_trend()}}
 }
 \concept{EDA plots}

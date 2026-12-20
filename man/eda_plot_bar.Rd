@@ -2,9 +2,15 @@
 % Please edit documentation in R/eda-plots.R
 \name{eda_plot_bar}
 \alias{eda_plot_bar}
-\title{Bar plot of the median of a numerical feature by category}
+\title{Bar plot of the median or mean of a numerical feature by category}
 \usage{
-eda_plot_bar(dfInput, feature_cat, feature_num, yLabelsScale = waiver())
+eda_plot_bar(
+  dfInput,
+  feature_cat,
+  feature_num,
+  yLabelsScale = waiver(),
+  summaryFun = c("median", "mean")
+)
 }
 \arguments{
 \item{dfInput}{A data frame.}
@@ -14,16 +20,25 @@ eda_plot_bar(dfInput, feature_cat, feature_num, yLabelsScale = waiver())
 \item{feature_num}{Name of a numerical column.}
 
 \item{yLabelsScale}{Labels for the y axis.}
+
+\item{summaryFun}{Summary of \code{feature_num}, \code{"median"} or \code{"mean"}. Use
+\code{"mean"} for a yes/no (logical or 0/1) column: its mean is the rate,
+which the median hides. See also \code{\link[=eda_plot_rate]{eda_plot_rate()}}.}
 }
 \value{
-A ggplot object.
+A ggplot object. Its data has the median or mean of each category
+in the column \code{median_x}.
 }
 \description{
-BIVARIATE (categorical-numerical): median of \code{feature_num} for each
-category of \code{feature_cat}.
+BIVARIATE (categorical-numerical): median or mean of \code{feature_num} for each
+category of \code{feature_cat}, ordered by that value unless the feature is an
+ordered factor.
 }
 \examples{
 eda_plot_bar(ggplot2::mpg, "class", "hwy")
+
+# share of cars with a manual transmission
+eda_plot_bar(mtcars, "cyl", "am", summaryFun = "mean")
 }
 \seealso{
 Other EDA plots:
@@ -34,18 +49,21 @@ Other EDA plots:
 \code{\link[=eda_plot_column]{eda_plot_column()}},
 \code{\link[=eda_plot_correlation_matrix]{eda_plot_correlation_matrix()}},
 \code{\link[=eda_plot_density]{eda_plot_density()}},
+\code{\link[=eda_plot_density_by_class]{eda_plot_density_by_class()}},
 \code{\link[=eda_plot_heatmap]{eda_plot_heatmap()}},
 \code{\link[=eda_plot_histograms]{eda_plot_histograms()}},
 \code{\link[=eda_plot_missing_counts]{eda_plot_missing_counts()}},
 \code{\link[=eda_plot_missing_values]{eda_plot_missing_values()}},
 \code{\link[=eda_plot_normal_qq]{eda_plot_normal_qq()}},
 \code{\link[=eda_plot_predicted_vs_actual]{eda_plot_predicted_vs_actual()}},
+\code{\link[=eda_plot_rate]{eda_plot_rate()}},
 \code{\link[=eda_plot_residuals]{eda_plot_residuals()}},
 \code{\link[=eda_plot_scatter]{eda_plot_scatter()}},
 \code{\link[=eda_plot_scatter_cat]{eda_plot_scatter_cat()}},
 \code{\link[=eda_plot_scatter_cat_facets]{eda_plot_scatter_cat_facets()}},
 \code{\link[=eda_plot_stacked_bar]{eda_plot_stacked_bar()}},
 \code{\link[=eda_plot_target_correlations]{eda_plot_target_correlations()}},
-\code{\link[=eda_plot_transforms]{eda_plot_transforms()}}
+\code{\link[=eda_plot_transforms]{eda_plot_transforms()}},
+\code{\link[=eda_plot_trend]{eda_plot_trend()}}
 }
 \concept{EDA plots}

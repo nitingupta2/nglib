@@ -1,3 +1,43 @@
+# nglib 1.5.0
+
+New EDA plots:
+
+* `eda_plot_rate()`: the share of rows where a yes/no target equals `event`,
+  for each category or quantile bin of a feature, with 95% Wilson intervals
+  and a dashed line at the overall rate. Row counts are in the axis labels,
+  groups with fewer than `minCount` rows are grey, and missing values of the
+  feature get a bar of their own.
+* `eda_plot_density_by_class()`: one panel per numerical feature with the
+  density curves of each category overlaid, to show which features separate
+  the classes. Every curve is scaled to its own class, so small classes stay
+  visible.
+* `eda_plot_trend()`: the median or mean of a target, or the share of a yes/no
+  target, over time or along a number. Points are sized by the number of rows
+  and periods with no rows break the line.
+
+Changes:
+
+* `eda_plot_scatter()` has a new last argument `nBins`. When it is set, the
+  number of rows in each small square is drawn instead of individual points,
+  so large data sets don't merge into a solid block. Without it, the plot is
+  unchanged.
+* `eda_plot_bar()` and `eda_plot_heatmap()` have a new last argument
+  `summaryFun`, to show the mean instead of the median. Use it for a yes/no
+  (logical or 0/1) column, whose mean is the rate; they now give a message
+  when the median of such a column is used.
+* `eda_plot_target_correlations()` accepts a factor, character or logical
+  target with two values, converted to 0/1. The new last argument `event`
+  chooses the value that counts as 1.
+
+Bug fixes:
+
+* `eda_plot_box_by_bins()` rounded the ranges in its bin labels to 3
+  significant digits, so years were shown as "1,960-1,960". Whole numbers are
+  now shown in full, thousands are only separated when some value has 5 digits
+  or more, and decimals are added when two labels would look the same.
+* `eda_plot_scatter()` ignored `xLimits` and `xLabelsScale` unless
+  `xLog = TRUE`. They now always apply when a single feature is plotted.
+
 # nglib 1.4.1
 
 Bug fixes:

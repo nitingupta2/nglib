@@ -17,11 +17,13 @@
 #'   [eda_plot_missing_counts()], [eda_plot_missing_values()],
 #'   [eda_plot_normal_qq()], [eda_plot_category_dominance()].
 #' * Bivariate: [eda_plot_scatter()], [eda_plot_box()], [eda_plot_bar()],
-#'   [eda_plot_density()], [eda_plot_stacked_bar()], [eda_plot_transforms()].
+#'   [eda_plot_density()], [eda_plot_stacked_bar()], [eda_plot_transforms()],
+#'   [eda_plot_rate()], [eda_plot_trend()].
 #' * Multivariate: [eda_plot_scatter_cat()], [eda_plot_scatter_cat_facets()],
 #'   [eda_plot_heatmap()], [eda_plot_correlation_matrix()],
 #'   [plot_correlations_gg()], [eda_plot_association_matrix()],
-#'   [eda_plot_target_correlations()], [eda_plot_box_by_bins()].
+#'   [eda_plot_target_correlations()], [eda_plot_box_by_bins()],
+#'   [eda_plot_density_by_class()].
 #' * Model fit: [eda_plot_predicted_vs_actual()], [eda_plot_residuals()].
 #'
 #' @section Data helpers:
@@ -52,10 +54,11 @@
 
 globalVariables(c(
     "AssocVal", "CorVal", "Var1", "Var2", "abs_error", "actual", "bin",
+    "category",
     "correlation", "dominant_level", "dominated", "feature", "feature_class",
-    "id", "influence", "intercept", "label", "level", "panel", "rank", "side",
-    "slope",
-    "median_x", "median_y", "median_z", "model", "n", "n_levels", "n_rare",
-    "na_count", "predicted", "prop", "r_squared", "share", "sparse", "v",
-    "value", "x", "y", "z", "z_fill", "z_max", "z_min"
+    "id", "influence", "intercept", "is_event", "label", "level", "lower",
+    "panel", "rank", "rate", "side", "slope",
+    "median_x", "median_y", "median_z", "model", "n", "n_event", "n_levels",
+    "n_rare", "na_count", "predicted", "prop", "r_squared", "share", "sparse",
+    "upper", "v", "value", "x", "y", "z", "z_fill"
 ))

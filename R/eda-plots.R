@@ -197,7 +197,8 @@ eda_plot_normal_qq <- function(dfInput, feature_sample) {
 #' of `vFeaturesNum`, faceted when there is more than one, with an optional
 #' linear fit. Optionally, the points that most influence a linear fit, such
 #' as a few very large houses sold at a low price, are highlighted and
-#' labelled.
+#' labelled. For large data sets, whose points merge into a solid block, set
+#' `nBins` to draw the number of rows in each small square instead.
 #'
 #' @inheritParams eda_plot_histograms
 #' @param feature_y Name of the numerical column for the y axis.
@@ -216,14 +217,23 @@ eda_plot_normal_qq <- function(dfInput, feature_sample) {
 #'   is high when its x is far from the rest; or `"cooks"`, Cook's distance,
 #'   which is high only when such a point also has a large residual, i.e. it
 #'   pulls the fit.
+#' @param nBins If not `NULL`, the number of bins along each axis: the rows in
+#'   each bin are counted and colored from light to dark on a log10 scale
+#'   instead of drawing points. `60` works well for tens of thousands of rows.
+#'   `alpha` has no effect on the bins.
 #'
-#' @details `xLog` only applies when a single feature is plotted.
+#' @details `xLog`, `xLimits` and `xLabelsScale` only apply when a single
+#' feature is plotted. Rows outside the axis limits are dropped before the
+#' linear fit.
 #'
 #' Influence is computed from `lm(y ~ x)` in each panel, on log10 scales
 #' where the axes are logged. Only points beyond the usual cutoff of `4 / n`
 #' (twice the mean leverage for a simple regression, or the usual Cook's
 #' distance cutoff) are labelled, at most `nLabel` per panel, the most
 #' influential first.
+#'
+#' The linear fit and the influence are always computed from the rows, not
+#' from the bins of `nBins`.
 #'
 #' @return A ggplot object.
 #' @family EDA plots
@@ -233,6 +243,8 @@ eda_plot_normal_qq <- function(dfInput, feature_sample) {
 #' eda_plot_scatter(mtcars, c("wt", "disp", "hp"), feature_y = "mpg")
 #' eda_plot_scatter(ggplot2::diamonds, "carat", "price", alpha = 0.05,
 #'                  xLog = TRUE, yLog = TRUE)
+#' eda_plot_scatter(ggplot2::diamonds, "carat", "price", xLog = TRUE, yLog = TRUE,
+#'                  nBins = 60)
 #'
 #' df <- tibble::rownames_to_column(mtcars, "car")
 #' eda_plot_scatter(df, "hp", "mpg", nLabel = 3, feature_id = "car")
@@ -241,7 +253,8 @@ eda_plot_normal_qq <- function(dfInput, feature_sample) {
 eda_plot_scatter <- function(dfInput, vFeaturesNum, feature_y, alpha = 0.3, add_lm = TRUE,
                              xLog = FALSE, xLimits = NULL, xLabelsScale = waiver(),
                              yLog = FALSE, yLimits = NULL, yLabelsScale = waiver(),
-                             nLabel = 0, feature_id = NULL, labelBy = c("leverage", "cooks")) {
+                             nLabel = 0, feature_id = NULL, labelBy = c("leverage", "cooks"),
+                             nBins = NULL) {
     labelBy <- match.arg(labelBy)
 
     vFeaturesUnique <- unique(c(vFeaturesNum, feature_y))
@@ -255,9 +268,24 @@ eda_plot_scatter <- function(dfInput, vFeaturesNum, feature_y, alpha = 0.3, add_
         select(all_of(feature_y), "feature", "x", ".id") %>%
         set_names(c("y", "feature", "x", "id"))
 
-    p <- ggplot(df, aes(x = x, y = y)) +
-        geom_point(color = "#00AEDB", alpha = alpha) +
-        labs(x = "")
+    p <- ggplot(df, aes(x = x, y = y))
+
+    if(is.null(nBins)) {
+        oob <- scales::oob_censor
+        p <- p + geom_point(color = "#00AEDB", alpha = alpha)
+    } else {
+        # ggplot2 drops bins that stick out of the axis limits, so line them up
+        # with the limits, and allow for rounding errors at the edges
+        oob <- .oob_censor_outside
+        binBoundary <- list(x = if(length(vFeaturesNum) == 1) {.bin_boundary(xLimits, xLog)} else {0},
+                            y = .bin_boundary(yLimits, yLog))
+        p <- p +
+            geom_bin_2d(bins = nBins, boundary = binBoundary) +
+            scale_fill_gradient(low = "#CDEFF9", high = "#00303D", transform = "log10",
+                                name = "rows", labels = label_comma())
+    }
+
+    p <- p + labs(x = "")
 
     if(add_lm) {
         p <- p + geom_smooth(method = "lm", formula = y ~ x, se = FALSE, color = "#D11141")
@@ -265,16 +293,19 @@ eda_plot_scatter <- function(dfInput, vFeaturesNum, feature_y, alpha = 0.3, add_
 
     if(xLog & length(vFeaturesNum) == 1) {
         p <- p +
-            scale_x_log10(name = glue::glue("{vFeaturesNum} (log scale)"), limits = xLimits, labels = xLabelsScale)
+            scale_x_log10(name = glue::glue("{vFeaturesNum} (log scale)"), limits = xLimits, labels = xLabelsScale, oob = oob)
+    } else if(length(vFeaturesNum) == 1 && !(is.null(xLimits) && inherits(xLabelsScale, "waiver"))) {
+        p <- p +
+            scale_x_continuous(limits = xLimits, labels = xLabelsScale, oob = oob)
     }
 
     if(yLog) {
         p <- p +
-            scale_y_log10(name = glue::glue("{feature_y} (log scale)"), limits = yLimits, labels = yLabelsScale) +
+            scale_y_log10(name = glue::glue("{feature_y} (log scale)"), limits = yLimits, labels = yLabelsScale, oob = oob) +
             labs(title = glue::glue("Scatterplots of {feature_y} w.r.t numerical features"))
     } else {
         p <- p +
-            scale_y_continuous(name = feature_y, limits = yLimits, labels = yLabelsScale) +
+            scale_y_continuous(name = feature_y, limits = yLimits, labels = yLabelsScale, oob = oob) +
             labs(title = glue::glue("Scatterplots of {feature_y} w.r.t numerical features"))
     }
 
@@ -304,6 +335,18 @@ eda_plot_scatter <- function(dfInput, vFeaturesNum, feature_y, alpha = 0.3, add_
         }
     }
     return(p)
+}
+
+# Where to line up bins on an axis: its first given limit, or 0 if it has none.
+.bin_boundary <- function(limits, isLog) {
+    limits <- limits[!is.na(limits)]
+    if(length(limits) == 0) return(0)
+    return(if(isLog) {log10(limits[1])} else {limits[1]})
+}
+
+# scales::oob_censor() that keeps values outside the range by a rounding error
+.oob_censor_outside <- function(x, range = c(0, 1), ...) {
+    scales::oob_censor(x, range + c(-1, 1) * 1e-9 * diff(range))
 }
 
 # Leverage (hat values) or Cook's distance of each point in lm(y ~ x).
@@ -355,24 +398,36 @@ eda_plot_box <- function(dfInput, feature_cat, feature_num, yLog = FALSE, yLimit
 }
 
 
-#' Bar plot of the median of a numerical feature by category
+#' Bar plot of the median or mean of a numerical feature by category
 #'
-#' BIVARIATE (categorical-numerical): median of `feature_num` for each
-#' category of `feature_cat`.
+#' BIVARIATE (categorical-numerical): median or mean of `feature_num` for each
+#' category of `feature_cat`, ordered by that value unless the feature is an
+#' ordered factor.
 #'
 #' @inheritParams eda_plot_box
+#' @param summaryFun Summary of `feature_num`, `"median"` or `"mean"`. Use
+#'   `"mean"` for a yes/no (logical or 0/1) column: its mean is the rate,
+#'   which the median hides. See also [eda_plot_rate()].
 #'
-#' @return A ggplot object.
+#' @return A ggplot object. Its data has the median or mean of each category
+#'   in the column `median_x`.
 #' @family EDA plots
 #' @export
 #'
 #' @examples
 #' eda_plot_bar(ggplot2::mpg, "class", "hwy")
-eda_plot_bar <- function(dfInput, feature_cat, feature_num, yLabelsScale = waiver()) {
+#'
+#' # share of cars with a manual transmission
+#' eda_plot_bar(mtcars, "cyl", "am", summaryFun = "mean")
+eda_plot_bar <- function(dfInput, feature_cat, feature_num, yLabelsScale = waiver(),
+                         summaryFun = c("median", "mean")) {
+    summaryFun <- match.arg(summaryFun)
+    summarise_num <- if(summaryFun == "mean") mean else median
+    vNum <- .yes_no_to_number(dfInput[[feature_num]], feature_num, summaryFun)
 
-    df <- data.frame(x = dfInput[[feature_cat]], y = dfInput[[feature_num]]) %>%
+    df <- data.frame(x = dfInput[[feature_cat]], y = vNum) %>%
         group_by(x) %>%
-        summarise(median_x = median(y, na.rm = TRUE)) %>%
+        summarise(median_x = summarise_num(y, na.rm = TRUE)) %>%
         ungroup() %>%
         mutate(x = if(is.ordered(x)) {x} else {fct_reorder(as.factor(x), median_x)})
 
@@ -381,8 +436,20 @@ eda_plot_bar <- function(dfInput, feature_cat, feature_num, yLabelsScale = waive
         scale_fill_quant(palette = "metro", name = feature_cat, guide = "none") +
         scale_y_continuous(labels = yLabelsScale) +
         coord_flip() +
-        labs(title = feature_cat, x = "", y = glue::glue("Median {feature_num}"))
+        labs(title = feature_cat, x = "", y = glue::glue("{stringr::str_to_title(summaryFun)} {feature_num}"))
     return(p)
+}
+
+
+# A logical column as 0/1, any other column unchanged. Says so if the median of
+# a yes/no (logical or 0/1) column is about to be used.
+.yes_no_to_number <- function(x, feature_num, summaryFun) {
+    isYesNo <- is.logical(x) || (is.numeric(x) && !all(is.na(x)) && all(x[!is.na(x)] %in% c(0, 1)))
+    if(isYesNo && summaryFun == "median") {
+        message(glue::glue("`{feature_num}` is a yes/no column, and its median hides the rate. ",
+                           "Use summaryFun = \"mean\" to show the rate."))
+    }
+    return(if(is.logical(x)) {as.integer(x)} else {x})
 }
 
 
@@ -419,6 +486,100 @@ eda_plot_density <- function(dfInput, feature_cat, feature_num, alpha = 0.9, xLo
     } else {
         p <- p + scale_x_continuous(name = feature_num, limits = xLimits, labels = xLabelsScale)
     }
+    return(p)
+}
+
+
+#' Overlaid densities of numerical features by category
+#'
+#' MULTIVARIATE (numerical-categorical): one panel per numerical feature with
+#' the density curve of each category of `feature_cat` overlaid, to show which
+#' features separate the categories. Each curve is scaled to its own category
+#' rather than to its number of rows, so a small category stays visible.
+#' Density heights aren't comparable between panels, so the y axis has no
+#' labels.
+#'
+#' Panels follow the order of `vFeaturesNum`. Categories keep their level
+#' order and have the same color in every panel; two categories use the
+#' blue/red `heatmap` palette. Missing feature values are dropped. Rows where
+#' `feature_cat` is missing are also dropped, and the caption says how many. A
+#' category with fewer than two values of a feature has no curve in that panel.
+#'
+#' With more than about four categories the curves hide each other; use the
+#' ridgelines of [eda_plot_density()] instead, one feature at a time. To rank
+#' features by their relationship with a numerical or two-valued target, see
+#' [eda_plot_target_correlations()].
+#'
+#' @inheritParams eda_plot_histograms
+#' @param feature_cat Name of the categorical column used for color.
+#' @param alpha Opacity of the filled curves, from 0 to 1.
+#' @param plotTitle Plot title. If `NULL`, a title naming `feature_cat` is
+#'   used.
+#'
+#' @return A ggplot object.
+#' @family EDA plots
+#' @export
+#'
+#' @examples
+#' eda_plot_density_by_class(iris, c("Sepal.Length", "Sepal.Width", "Petal.Length", "Petal.Width"),
+#'                           "Species")
+#' eda_plot_density_by_class(mtcars, c("wt", "hp", "qsec"), "am", nCols = 3)
+eda_plot_density_by_class <- function(dfInput, vFeaturesNum, feature_cat, nCols = NULL,
+                                      alpha = 0.4, plotTitle = NULL) {
+
+    vUnknown <- setdiff(c(vFeaturesNum, feature_cat), names(dfInput))
+    if(length(vUnknown) > 0) {
+        stop(glue::glue("Not in `dfInput`: {paste0('`', vUnknown, '`', collapse = ', ')}"), call. = FALSE)
+    }
+
+    vFeaturesNum <- unique(vFeaturesNum)
+    isNum <- vapply(vFeaturesNum, function(Z) is.numeric(dfInput[[Z]]), logical(1))
+    if(!all(isNum)) {
+        stop(glue::glue("Columns in `vFeaturesNum` must be numerical, but these are not: ",
+                        "{paste0('`', vFeaturesNum[!isNum], '`', collapse = ', ')}"), call. = FALSE)
+    }
+
+    vCategory <- as.factor(dfInput[[feature_cat]])
+    nDropped <- sum(is.na(as.character(vCategory)))
+
+    df <- dplyr::bind_rows(lapply(vFeaturesNum, function(Z) {
+        tibble::tibble(feature = Z, value = as.numeric(dfInput[[Z]]), category = vCategory)
+    })) %>%
+        dplyr::filter(!is.na(value), !is.na(as.character(category))) %>%
+        mutate(feature = factor(feature, levels = vFeaturesNum),
+               category = droplevels(category))
+
+    plotPalette <- "metro"
+    if(nlevels(df$category) == 2) {
+        plotPalette <- "heatmap"
+    }
+
+    if(is.null(plotTitle)) {
+        plotTitle <- if(length(vFeaturesNum) == 1) {
+            glue::glue("Distribution of {vFeaturesNum} by {feature_cat}")
+        } else {
+            glue::glue("Distributions of numerical features by {feature_cat}")
+        }
+    }
+
+    p <- ggplot(df, aes(x = value, color = category, fill = category)) +
+        geom_density(alpha = alpha) +
+        scale_color_quant(palette = plotPalette, name = feature_cat) +
+        scale_fill_quant(palette = plotPalette, name = feature_cat) +
+        theme(legend.position = "top",
+              axis.text.y = element_blank(),
+              axis.ticks.y = element_blank()) +
+        labs(title = plotTitle,
+             x = "",
+             y = "density",
+             caption = if(nDropped > 0) {glue::glue("{nDropped} rows with missing {feature_cat} dropped")} else {NULL})
+
+    if(length(vFeaturesNum) > 1) {
+        p <- p + facet_wrap(~feature, scales = "free", ncol = nCols)
+    } else {
+        p <- p + labs(x = vFeaturesNum)
+    }
+
     return(p)
 }
 
@@ -568,13 +729,14 @@ eda_plot_scatter_cat_facets <- function(dfInput, feature_x, feature_y, feature_c
 }
 
 
-#' Heat map of a numerical median across two categorical features
+#' Heat map of a numerical median or mean across two categorical features
 #'
-#' MULTIVARIATE (categorical-categorical-numerical): tiles of the median of
-#' `feature_num` for each combination of `feature_cat1` and `feature_cat2`.
-#' Both axes are ordered by median unless they are ordered factors.
+#' MULTIVARIATE (categorical-categorical-numerical): tiles of the median
+#' or mean of `feature_num` for each combination of `feature_cat1` and
+#' `feature_cat2`. Both axes are ordered by the median or mean unless they are
+#' ordered factors.
 #'
-#' A median of a few rows can look as meaningful as one of hundreds, so cells
+#' A value based on a few rows can look as meaningful as one of hundreds, so cells
 #' with fewer than `minCount` rows are drawn in grey and left out of the color
 #' scale, and the caption says how many there are. Each tile can also show its
 #' row count. Combinations with no rows are left blank.
@@ -586,29 +748,42 @@ eda_plot_scatter_cat_facets <- function(dfInput, feature_x, feature_y, feature_c
 #' @param minCount Cells with fewer rows than this are greyed out. Use `1` to
 #'   color every cell.
 #' @param showCounts If `TRUE`, label each tile with its number of rows.
+#' @param summaryFun Summary of `feature_num`, `"median"` or `"mean"`. Use
+#'   `"mean"` for a yes/no (logical or 0/1) column: its mean is the rate,
+#'   which the median hides.
 #'
-#' @return A ggplot object. Its data has one row per cell with the median `z`
-#'   and the row count `n`.
+#' @return A ggplot object. Its data has one row per cell with the median or
+#'   mean `z` and the row count `n`.
 #' @family EDA plots
 #' @export
 #'
 #' @examples
 #' eda_plot_heatmap(ggplot2::diamonds, "cut", "color", "price")
 #' eda_plot_heatmap(ggplot2::mpg, "class", "manufacturer", "hwy", minCount = 5)
+#'
+#' # survival rate on the Titanic
+#' dfTitanic <- tidyr::uncount(as.data.frame(Titanic), Freq)
+#' dfTitanic$survived <- as.integer(dfTitanic$Survived == "Yes")
+#' eda_plot_heatmap(dfTitanic, "Sex", "Class", "survived", summaryFun = "mean")
 eda_plot_heatmap <- function(dfInput, feature_cat1, feature_cat2, feature_num,
-                             minCount = 10, showCounts = TRUE) {
-    df <- data.frame(x = dfInput[[feature_cat1]], y = dfInput[[feature_cat2]], z = dfInput[[feature_num]]) %>%
+                             minCount = 10, showCounts = TRUE,
+                             summaryFun = c("median", "mean")) {
+    summaryFun <- match.arg(summaryFun)
+    summarise_num <- if(summaryFun == "mean") mean else median
+    vNum <- .yes_no_to_number(dfInput[[feature_num]], feature_num, summaryFun)
+
+    df <- data.frame(x = dfInput[[feature_cat1]], y = dfInput[[feature_cat2]], z = vNum) %>%
         drop_na(z) %>%
         group_by(x) %>%
-        mutate(median_x = median(z, na.rm = TRUE)) %>%
+        mutate(median_x = summarise_num(z, na.rm = TRUE)) %>%
         ungroup() %>%
         mutate(x = if(is.ordered(x)) {x} else {fct_reorder(as.factor(x), median_x)}) %>%
         group_by(y) %>%
-        mutate(median_y = median(z, na.rm = TRUE)) %>%
+        mutate(median_y = summarise_num(z, na.rm = TRUE)) %>%
         ungroup() %>%
         mutate(y = if(is.ordered(y)) {y} else {fct_reorder(as.factor(y), median_y)}) %>%
         group_by(x, y) %>%
-        summarise(z = median(z, na.rm = TRUE), n = dplyr::n(), .groups = "drop") %>%
+        summarise(z = summarise_num(z, na.rm = TRUE), n = dplyr::n(), .groups = "drop") %>%
         mutate(sparse = n < minCount,
                z_fill = ifelse(sparse, NA, z))
 
@@ -617,11 +792,11 @@ eda_plot_heatmap <- function(dfInput, feature_cat1, feature_cat2, feature_num,
     p <- ggplot(df) +
         geom_tile(aes(x = x, y = y, fill = z_fill), color = "white") +
         scale_fill_quant(palette = "heatmap", discrete = FALSE, na.value = "grey85",
-                         name = paste("Median", feature_num)) +
+                         name = paste(stringr::str_to_title(summaryFun), feature_num)) +
         theme(panel.border = element_blank(),
               panel.grid.major = element_blank(),
               panel.grid.minor = element_blank()) +
-        labs(title = glue::glue("Heatmap of median {feature_num} w.r.t. {feature_cat1} and {feature_cat2}"),
+        labs(title = glue::glue("Heatmap of {summaryFun} {feature_num} w.r.t. {feature_cat1} and {feature_cat2}"),
              x = feature_cat1,
              y = feature_cat2,
              caption = if(nSparse > 0) {glue::glue("{nSparse} of {nrow(df)} cells have fewer than {minCount} rows (grey)")} else {NULL})
@@ -761,14 +936,23 @@ eda_plot_association_matrix <- function(dfInput, method = c("pearson", "spearman
 #' read. Correlations use pairwise-complete observations; features whose
 #' correlation is undefined (e.g. constant columns) are dropped.
 #'
-#' @inheritParams eda_plot_scatter
+#' A target with two categories is converted to 1 where it equals `event` and
+#' 0 otherwise, so a positive correlation means that the event is more common
+#' at high values of the feature.
+#'
+#' @inheritParams eda_plot_histograms
+#' @param feature_y Name of the target: a numerical column, or a factor,
+#'   character or logical column with exactly two distinct non-missing values.
 #' @param method Correlation method, `"pearson"` or `"spearman"`.
 #' @param minAbsCor Only show features whose absolute correlation is at
 #'   least this.
 #' @param nTop If not `NULL`, only show the `nTop` features with the largest
 #'   absolute correlation.
-#' @param plotTitle Plot title. If `NULL`, a title naming the method and
-#'   `feature_y` is used.
+#' @param plotTitle Plot title. If `NULL`, a title naming the method,
+#'   `feature_y` and the event is used.
+#' @param event The value of a two-valued `feature_y` to convert to 1. If
+#'   `NULL`, the default of [eda_plot_rate()] is used for a target that isn't
+#'   numerical: the last level of a factor, or the larger value otherwise.
 #'
 #' @return A ggplot object, or invisibly `NULL` with a message if no feature
 #'   is left to plot.
@@ -778,12 +962,23 @@ eda_plot_association_matrix <- function(dfInput, method = c("pearson", "spearman
 #' @examples
 #' eda_plot_target_correlations(mtcars, "mpg")
 #' eda_plot_target_correlations(ggplot2::diamonds, "price", method = "spearman")
+#' eda_plot_target_correlations(transform(iris, large = Sepal.Length > 6), "large")
 eda_plot_target_correlations <- function(dfInput, feature_y, method = c("pearson", "spearman"),
-                                         minAbsCor = 0, nTop = NULL, plotTitle = NULL) {
+                                         minAbsCor = 0, nTop = NULL, plotTitle = NULL,
+                                         event = NULL) {
     method <- match.arg(method)
 
-    if(!is.numeric(dfInput[[feature_y]])) {
-        stop(glue::glue("`{feature_y}` must be a numerical column"), call. = FALSE)
+    vTarget <- dfInput[[feature_y]]
+    targetLabel <- feature_y
+
+    if(!is.numeric(vTarget) && dplyr::n_distinct(as.character(vTarget), na.rm = TRUE) != 2) {
+        stop(glue::glue("`{feature_y}` must be a numerical column or have exactly two distinct non-missing values"),
+             call. = FALSE)
+    }
+    if(!is.numeric(vTarget) || !is.null(event)) {
+        lTarget <- .binary_target(dfInput, feature_y, event)
+        vTarget <- as.numeric(lTarget$is_event)
+        targetLabel <- glue::glue("{feature_y} = {lTarget$event}")
     }
 
     dfNum <- as.data.frame(dfInput)[vapply(dfInput, is.numeric, logical(1))]
@@ -793,7 +988,7 @@ eda_plot_target_correlations <- function(dfInput, feature_y, method = c("pearson
         stop("`dfInput` has no other numerical columns", call. = FALSE)
     }
 
-    vCor <- cor(dfNum[vFeatures], dfNum[[feature_y]], use = "pairwise.complete.obs", method = method)[, 1]
+    vCor <- cor(dfNum[vFeatures], vTarget, use = "pairwise.complete.obs", method = method)[, 1]
 
     df <- tibble::tibble(feature = vFeatures, correlation = unname(vCor)) %>%
         dplyr::filter(!is.na(correlation), abs(correlation) >= minAbsCor) %>%
@@ -813,7 +1008,7 @@ eda_plot_target_correlations <- function(dfInput, feature_y, method = c("pearson
                feature = fct_reorder(feature, correlation))
 
     if(is.null(plotTitle)) {
-        plotTitle <- glue::glue("{stringr::str_to_title(method)} correlation with {feature_y}")
+        plotTitle <- glue::glue("{stringr::str_to_title(method)} correlation with {targetLabel}")
     }
 
     p <- ggplot(df, aes(x = feature, y = correlation, fill = sign)) +
@@ -863,19 +1058,10 @@ eda_plot_box_by_bins <- function(dfInput, feature_cat, feature_y, feature_bin, n
     df <- data.frame(x = dfInput[[feature_cat]], y = dfInput[[feature_y]], z = dfInput[[feature_bin]]) %>%
         drop_na(y, z)
 
-    vBreaks <- unique(stats::quantile(df$z, probs = seq(0, 1, length.out = nBins + 1), names = FALSE))
-    df$bin <- cut(df$z, breaks = vBreaks, include.lowest = TRUE, labels = FALSE)
-
-    dfBins <- df %>%
-        group_by(bin) %>%
-        summarise(z_min = min(z), z_max = max(z), .groups = "drop") %>%
-        mutate(label = paste0(feature_bin, ": ",
-                              prettyNum(signif(z_min, 3), big.mark = ","), "\u2013",
-                              prettyNum(signif(z_max, 3), big.mark = ",")),
-               label = make.unique(label, sep = " "))
+    df$bin <- .quantile_bins(df$z, nBins)
+    levels(df$bin) <- paste0(feature_bin, ": ", levels(df$bin))
 
     df <- df %>%
-        mutate(bin = factor(bin, levels = dfBins$bin, labels = dfBins$label)) %>%
         group_by(x) %>%
         mutate(median_x = median(y, na.rm = TRUE)) %>%
         ungroup() %>%
@@ -894,6 +1080,339 @@ eda_plot_box_by_bins <- function(dfInput, feature_cat, feature_y, feature_bin, n
         p <- p + scale_y_continuous(name = feature_y, labels = yLabelsScale)
     }
     return(p)
+}
+
+
+#' Rate of a yes/no target by group
+#'
+#' BIVARIATE (categorical or numerical-binary): horizontal bars of the share
+#' of rows where the two-valued `feature_y` equals `event`, for each group of
+#' `feature_x`. Each bar has a 95% Wilson confidence interval, a dashed line
+#' marks the overall rate, and the axis labels give the number of rows in each
+#' group, e.g. `"1st (325)"`.
+#'
+#' A numerical `feature_x` with more than `nBins` distinct values is cut into
+#' quantile bins labelled with their ranges, as in [eda_plot_box_by_bins()];
+#' otherwise each value is a category. Categories are ordered by rate, while
+#' ordered factors and bins keep their own order. Missing values of
+#' `feature_x` get a bar of their own called `"(missing)"`, always at the
+#' bottom. Rows where `feature_y` is missing are dropped, and the caption says
+#' how many.
+#'
+#' The rate of a few rows can look as meaningful as one of hundreds, so groups
+#' with fewer than `minCount` rows are drawn in grey and the caption says how
+#' many there are. They still count towards the overall rate.
+#'
+#' @inheritParams eda_plot_histograms
+#' @param feature_x Name of the column to group by, categorical or numerical.
+#' @param feature_y Name of the yes/no target: a factor, character, logical or
+#'   0/1 column with exactly two distinct non-missing values.
+#' @param event The value of `feature_y` whose share is plotted. If `NULL`,
+#'   the last level of a factor, or the larger value otherwise: `"yes"` over
+#'   `"no"`, `TRUE` or `1`. Check this default for factors, because some data
+#'   lists the event first: `modeldata::ad_data$Class` has the levels
+#'   `"Impaired"` and `"Control"`, so it needs `event = "Impaired"`.
+#' @param nBins Number of quantile bins for a numerical `feature_x`. Fewer
+#'   bins are used when quantiles are tied.
+#' @param minCount Groups with fewer rows than this are greyed out. Use `1` to
+#'   color every bar.
+#'
+#' @return A ggplot object. Its data has one row per group `x` with the row
+#'   count `n`, the number of events `n_event`, the `rate` and its interval
+#'   from `lower` to `upper`.
+#' @family EDA plots
+#' @export
+#'
+#' @examples
+#' dfTitanic <- tidyr::uncount(as.data.frame(Titanic), Freq)
+#' eda_plot_rate(dfTitanic, "Class", "Survived")
+#'
+#' # share of cars with a manual transmission, by quantile bins of weight
+#' eda_plot_rate(mtcars, "wt", "am", nBins = 3)
+eda_plot_rate <- function(dfInput, feature_x, feature_y, event = NULL, nBins = 5, minCount = 10) {
+
+    if(!feature_x %in% names(dfInput)) {
+        stop(glue::glue("`{feature_x}` is not a column of `dfInput`"), call. = FALSE)
+    }
+
+    lTarget <- .binary_target(dfInput, feature_y, event)
+    event <- lTarget$event
+
+    df <- data.frame(x = dfInput[[feature_x]], is_event = lTarget$is_event)
+    nDropped <- sum(is.na(df$is_event))
+    df <- drop_na(df, is_event)
+
+    isBinned <- is.numeric(df$x) && dplyr::n_distinct(df$x, na.rm = TRUE) > nBins
+    keepOrder <- isBinned || is.ordered(df$x)
+    if(isBinned) {
+        df$x <- .quantile_bins(df$x, nBins)
+    }
+
+    # levels from bottom to top, with missing values first
+    df$x <- as.factor(df$x)
+    vLevels <- levels(df$x)[!is.na(levels(df$x))]
+    if(!keepOrder) {
+        vLevels <- names(sort(tapply(df$is_event, factor(df$x, levels = vLevels), mean)))
+    }
+    vGroups <- as.character(df$x)
+    if(anyNA(vGroups)) {
+        vGroups[is.na(vGroups)] <- "(missing)"
+        vLevels <- union("(missing)", vLevels)
+    }
+
+    overall <- mean(df$is_event)
+
+    df <- df %>%
+        mutate(x = factor(vGroups, levels = vLevels)) %>%
+        group_by(x) %>%
+        summarise(n = dplyr::n(), n_event = sum(is_event), .groups = "drop") %>%
+        mutate(rate = n_event / n,
+               lower = .wilson_interval(n_event, n)$lower,
+               upper = .wilson_interval(n_event, n)$upper,
+               sparse = n < minCount)
+
+    nSparse <- sum(df$sparse)
+    vCaption <- character(0)
+    if(nSparse > 0) {
+        vCaption <- c(vCaption, glue::glue("{nSparse} of {nrow(df)} groups have fewer than {minCount} rows (grey)"))
+    }
+    if(nDropped > 0) {
+        vCaption <- c(vCaption, glue::glue("{nDropped} rows with missing {feature_y} dropped"))
+    }
+
+    vLabels <- paste0(df$x, " (", prettyNum(df$n, big.mark = ","), ")")
+
+    p <- ggplot(df, aes(x = x, y = rate)) +
+        geom_col(aes(fill = sparse)) +
+        geom_hline(yintercept = overall, linetype = "dashed") +
+        geom_errorbar(aes(ymin = lower, ymax = upper), width = 0.2, color = "grey30") +
+        scale_fill_manual(values = c("FALSE" = "#00AEDB", "TRUE" = "grey85"), guide = "none") +
+        scale_x_discrete(labels = set_names(vLabels, as.character(df$x))) +
+        scale_y_continuous(labels = scales::label_percent(), expand = expansion(mult = c(0, 0.05))) +
+        coord_flip() +
+        labs(title = glue::glue("{feature_y} by {feature_x}"),
+             subtitle = glue::glue("Dashed line: overall share of {sprintf('%.1f', 100 * overall)}%. Intervals: 95% Wilson"),
+             x = glue::glue("{feature_x} (rows)"),
+             y = glue::glue("Share with {feature_y} = {event}"),
+             caption = if(length(vCaption) > 0) paste(vCaption, collapse = "; ") else NULL)
+
+    return(p)
+}
+
+
+#' Trend of a target over time or along a number
+#'
+#' BIVARIATE (date or numerical-numerical or binary): a line of the median or
+#' mean of `feature_y`, or of the share of rows where it equals `event`,
+#' against `feature_x`. Points are sized by their number of rows, so a spike
+#' based on a few rows is easy to spot.
+#'
+#' A numerical `feature_y` is summarised with `summaryFun` unless `event` is
+#' given. A 0/1 column is numerical too, so give `event = 1` to plot its
+#' share. Any other `feature_y` must have two categories, and its share is
+#' plotted on a percent axis that starts at 0.
+#'
+#' A Date `feature_x` is grouped by `dateUnit`, with each point at the start
+#' of its period; weeks start on Monday. Periods with no rows break the line.
+#' A numerical `feature_x` gets one point per value if it has at most `nBins`
+#' distinct values. Otherwise it is cut into bins with about the same number
+#' of rows, each drawn at the median `feature_x` of its rows.
+#'
+#' Rows where `feature_x` or `feature_y` is missing are dropped first, so they
+#' aren't in the row counts.
+#'
+#' @inheritParams eda_plot_histograms
+#' @param feature_x Name of the Date or numerical column for the x axis.
+#'   Convert a date-time to Date first.
+#' @param feature_y Name of the target: a numerical column, or a factor,
+#'   character or logical column with exactly two distinct non-missing values.
+#' @param event The value of a two-valued `feature_y` whose share is plotted.
+#'   If `NULL` and `feature_y` is not numerical, the default of
+#'   [eda_plot_rate()] is used.
+#' @param summaryFun Summary of a numerical `feature_y`, `"median"` or
+#'   `"mean"`. Not used for shares.
+#' @param dateUnit Period to group a Date `feature_x` by: `"month"`, `"day"`,
+#'   `"week"`, `"quarter"` or `"year"`.
+#' @param nBins Largest number of points for a numerical `feature_x`. Fewer
+#'   bins are used when quantiles are tied.
+#' @param yLabelsScale Labels for the y axis, e.g. [scales::label_dollar()].
+#'   Shares are labelled as percentages by default.
+#'
+#' @return A ggplot object. Its data has one row per point or empty period
+#'   with its position `x`, the number of rows `n` and the summary `y`, which
+#'   is `NA` for an empty period.
+#' @family EDA plots
+#' @export
+#'
+#' @examples
+#' eda_plot_trend(ggplot2::txhousing, "year", "median", yLabelsScale = scales::label_dollar())
+#' eda_plot_trend(ggplot2::economics, "date", "uempmed", summaryFun = "mean", dateUnit = "year")
+#'
+#' # share of cars with a manual transmission, in bins of weight
+#' eda_plot_trend(mtcars, "wt", "am", event = 1, nBins = 6)
+eda_plot_trend <- function(dfInput, feature_x, feature_y, event = NULL,
+                           summaryFun = c("median", "mean"),
+                           dateUnit = c("month", "day", "week", "quarter", "year"),
+                           nBins = 30, yLabelsScale = waiver()) {
+    summaryFun <- match.arg(summaryFun)
+    dateUnit <- match.arg(dateUnit)
+
+    vUnknown <- setdiff(c(feature_x, feature_y), names(dfInput))
+    if(length(vUnknown) > 0) {
+        stop(glue::glue("Not in `dfInput`: {paste0('`', vUnknown, '`', collapse = ', ')}"), call. = FALSE)
+    }
+
+    x <- dfInput[[feature_x]]
+    y <- dfInput[[feature_y]]
+    isDate <- inherits(x, "Date")
+
+    if(inherits(x, "POSIXt")) {
+        stop(glue::glue("`{feature_x}` is a date-time; convert it to Date first, e.g. with as.Date()"), call. = FALSE)
+    }
+    if(!isDate && !is.numeric(x)) {
+        stop(glue::glue("`{feature_x}` must be a Date or numerical column"), call. = FALSE)
+    }
+
+    isShare <- !is.numeric(y) || !is.null(event)
+    if(isShare) {
+        lTarget <- .binary_target(dfInput, feature_y, event)
+        y <- lTarget$is_event
+        yTitle <- glue::glue("Share with {feature_y} = {lTarget$event}")
+        if(inherits(yLabelsScale, "waiver")) {
+            yLabelsScale <- scales::label_percent()
+        }
+    } else {
+        yTitle <- glue::glue("{stringr::str_to_title(summaryFun)} of {feature_y}")
+    }
+
+    hasBoth <- !is.na(x) & !is.na(y)
+    if(!any(hasBoth)) {
+        stop(glue::glue("No rows have both `{feature_x}` and `{feature_y}`"), call. = FALSE)
+    }
+    x <- x[hasBoth]
+    y <- y[hasBoth]
+
+    # vPoints is the position of each level of vGroups on the x axis
+    xTitle <- feature_x
+    if(isDate) {
+        vGroups <- cut(x, breaks = dateUnit)
+        vPoints <- as.Date(levels(vGroups))
+        xTitle <- glue::glue("{feature_x} (by {dateUnit})")
+    } else {
+        if(dplyr::n_distinct(x) > nBins) {
+            vGroups <- .quantile_bins(x, nBins)
+            xTitle <- glue::glue("{feature_x} ({nlevels(vGroups)} bins)")
+        } else {
+            vGroups <- factor(x)
+        }
+        vPoints <- as.vector(tapply(x, vGroups, median))
+    }
+
+    summarise_y <- if(isShare || summaryFun == "mean") mean else median
+    df <- tibble::tibble(x = vPoints,
+                         n = as.vector(table(vGroups)),
+                         y = as.vector(tapply(y, vGroups, summarise_y)))
+
+    p <- ggplot(df, aes(x = x, y = y))
+
+    # the NA of an empty period breaks the line; a single point has no line
+    if(nrow(df) > 1) {
+        p <- p + geom_line(color = "#F37735")
+    }
+
+    p <- p +
+        geom_point(data = dplyr::filter(df, n > 0), aes(size = n), color = "#F37735") +
+        scale_size_area(name = "rows", max_size = 5, breaks = .count_breaks, labels = label_comma()) +
+        scale_y_continuous(labels = yLabelsScale, limits = if(isShare) c(0, NA) else NULL) +
+        labs(title = glue::glue("{feature_y} v/s {feature_x}"), x = xTitle, y = yTitle)
+
+    return(p)
+}
+
+
+# Legend breaks for row counts: whole numbers within the limits
+.count_breaks <- function(limits) {
+    vBreaks <- unique(round(pretty(limits, n = 4)))
+    return(vBreaks[vBreaks >= limits[1] & vBreaks <= limits[2]])
+}
+
+
+# A yes/no column as a logical vector that is TRUE where it equals `event` and
+# NA where it is missing, with the event as text. `event = NULL` is the last
+# level of a factor, or the larger value of any other column.
+.binary_target <- function(dfInput, feature_y, event = NULL) {
+    y <- dfInput[[feature_y]]
+    isZeroOne <- is.numeric(y) && all(y[!is.na(y)] %in% c(0, 1))
+
+    if(!(is.factor(y) || is.character(y) || is.logical(y) || isZeroOne)) {
+        stop(glue::glue("`{feature_y}` must be a factor, character, logical or 0/1 column"), call. = FALSE)
+    }
+
+    vValues <- as.character(y)
+    vLevels <- as.character(if(is.factor(y)) levels(y) else sort(unique(y)))
+    vLevels <- intersect(vLevels, vValues[!is.na(vValues)])
+
+    if(length(vLevels) != 2) {
+        stop(glue::glue("`{feature_y}` must have exactly two distinct non-missing values, not {length(vLevels)}"),
+             call. = FALSE)
+    }
+
+    if(is.null(event)) {
+        event <- vLevels[2]
+    }
+    event <- as.character(event)
+    if(length(event) != 1 || !event %in% vLevels) {
+        stop(glue::glue("`event` must be one of the values of `{feature_y}`: ",
+                        "\"{vLevels[1]}\" or \"{vLevels[2]}\""), call. = FALSE)
+    }
+
+    return(list(is_event = vValues == event, event = event))
+}
+
+
+# Wilson score interval of k events in n rows, the same as that of
+# prop.test(k, n, correct = FALSE)
+.wilson_interval <- function(k, n, level = 0.95) {
+    z <- stats::qnorm(1 - (1 - level) / 2)
+    p <- k / n
+    center <- p + z^2 / (2 * n)
+    halfWidth <- z * sqrt(p * (1 - p) / n + z^2 / (4 * n^2))
+    scaleBy <- 1 + z^2 / n
+    return(list(lower = pmax((center - halfWidth) / scaleBy, 0),
+                upper = pmin((center + halfWidth) / scaleBy, 1)))
+}
+
+
+# Quantile bins of a numerical vector as a factor whose levels are the range of
+# values in each bin. Tied quantiles are merged, giving fewer bins.
+.quantile_bins <- function(x, nBins) {
+    vBreaks <- unique(stats::quantile(x, probs = seq(0, 1, length.out = nBins + 1), na.rm = TRUE, names = FALSE))
+    vBins <- cut(x, breaks = vBreaks, include.lowest = TRUE, labels = FALSE)
+    vMin <- tapply(x, vBins, min)
+    vMax <- tapply(x, vBins, max)
+    return(factor(vBins, levels = names(vMin), labels = .range_labels(vMin, vMax)))
+}
+
+
+# Labels of ranges, e.g. "0.2\u20130.4". Values have 3 significant digits, or more
+# if needed to show all digits before the decimal point, to tell the ends of a
+# range apart, or to tell two ranges apart. Thousands are only separated when
+# some value has 5 digits or more, so that years are written as 1960.
+.range_labels <- function(vMin, vMax) {
+    bigMark <- if(max(abs(c(vMin, vMax))) >= 10000) "," else ""
+    formatValues <- function(v, nDigits) {
+        nWhole <- floor(log10(abs(v))) + 1
+        v <- signif(v, pmin(pmax(nDigits, nWhole), 15))
+        vapply(v, format, character(1), digits = 15, scientific = 10, big.mark = bigMark)
+    }
+
+    for(nDigits in 3:15) {
+        vFrom <- formatValues(vMin, nDigits)
+        vTo <- formatValues(vMax, nDigits)
+        vLabels <- paste0(vFrom, "\u2013", vTo)
+        if(!anyDuplicated(vLabels) && all(vFrom != vTo | vMin == vMax)) break
+    }
+    return(make.unique(vLabels, sep = " "))
 }
 
 

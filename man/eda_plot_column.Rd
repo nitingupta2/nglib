@@ -30,18 +30,21 @@ Other EDA plots:
 \code{\link[=eda_plot_category_dominance]{eda_plot_category_dominance()}},
 \code{\link[=eda_plot_correlation_matrix]{eda_plot_correlation_matrix()}},
 \code{\link[=eda_plot_density]{eda_plot_density()}},
+\code{\link[=eda_plot_density_by_class]{eda_plot_density_by_class()}},
 \code{\link[=eda_plot_heatmap]{eda_plot_heatmap()}},
 \code{\link[=eda_plot_histograms]{eda_plot_histograms()}},
 \code{\link[=eda_plot_missing_counts]{eda_plot_missing_counts()}},
 \code{\link[=eda_plot_missing_values]{eda_plot_missing_values()}},
 \code{\link[=eda_plot_normal_qq]{eda_plot_normal_qq()}},
 \code{\link[=eda_plot_predicted_vs_actual]{eda_plot_predicted_vs_actual()}},
+\code{\link[=eda_plot_rate]{eda_plot_rate()}},
 \code{\link[=eda_plot_residuals]{eda_plot_residuals()}},
 \code{\link[=eda_plot_scatter]{eda_plot_scatter()}},
 \code{\link[=eda_plot_scatter_cat]{eda_plot_scatter_cat()}},
 \code{\link[=eda_plot_scatter_cat_facets]{eda_plot_scatter_cat_facets()}},
 \code{\link[=eda_plot_stacked_bar]{eda_plot_stacked_bar()}},
 \code{\link[=eda_plot_target_correlations]{eda_plot_target_correlations()}},
-\code{\link[=eda_plot_transforms]{eda_plot_transforms()}}
+\code{\link[=eda_plot_transforms]{eda_plot_transforms()}},
+\code{\link[=eda_plot_trend]{eda_plot_trend()}}
 }
 \concept{EDA plots}

@@ -2,7 +2,7 @@
 % Please edit documentation in R/eda-plots.R
 \name{eda_plot_heatmap}
 \alias{eda_plot_heatmap}
-\title{Heat map of a numerical median across two categorical features}
+\title{Heat map of a numerical median or mean across two categorical features}
 \usage{
 eda_plot_heatmap(
   dfInput,
@@ -10,7 +10,8 @@ eda_plot_heatmap(
   feature_cat2,
   feature_num,
   minCount = 10,
-  showCounts = TRUE
+  showCounts = TRUE,
+  summaryFun = c("median", "mean")
 )
 }
 \arguments{
@@ -26,18 +27,23 @@ eda_plot_heatmap(
 color every cell.}
 
 \item{showCounts}{If \code{TRUE}, label each tile with its number of rows.}
+
+\item{summaryFun}{Summary of \code{feature_num}, \code{"median"} or \code{"mean"}. Use
+\code{"mean"} for a yes/no (logical or 0/1) column: its mean is the rate,
+which the median hides.}
 }
 \value{
-A ggplot object. Its data has one row per cell with the median \code{z}
-and the row count \code{n}.
+A ggplot object. Its data has one row per cell with the median or
+mean \code{z} and the row count \code{n}.
 }
 \description{
-MULTIVARIATE (categorical-categorical-numerical): tiles of the median of
-\code{feature_num} for each combination of \code{feature_cat1} and \code{feature_cat2}.
-Both axes are ordered by median unless they are ordered factors.
+MULTIVARIATE (categorical-categorical-numerical): tiles of the median
+or mean of \code{feature_num} for each combination of \code{feature_cat1} and
+\code{feature_cat2}. Both axes are ordered by the median or mean unless they are
+ordered factors.
 }
 \details{
-A median of a few rows can look as meaningful as one of hundreds, so cells
+A value based on a few rows can look as meaningful as one of hundreds, so cells
 with fewer than \code{minCount} rows are drawn in grey and left out of the color
 scale, and the caption says how many there are. Each tile can also show its
 row count. Combinations with no rows are left blank.
@@ -45,6 +51,11 @@ row count. Combinations with no rows are left blank.
 \examples{
 eda_plot_heatmap(ggplot2::diamonds, "cut", "color", "price")
 eda_plot_heatmap(ggplot2::mpg, "class", "manufacturer", "hwy", minCount = 5)
+
+# survival rate on the Titanic
+dfTitanic <- tidyr::uncount(as.data.frame(Titanic), Freq)
+dfTitanic$survived <- as.integer(dfTitanic$Survived == "Yes")
+eda_plot_heatmap(dfTitanic, "Sex", "Class", "survived", summaryFun = "mean")
 }
 \seealso{
 Other EDA plots:
@@ -56,17 +67,20 @@ Other EDA plots:
 \code{\link[=eda_plot_column]{eda_plot_column()}},
 \code{\link[=eda_plot_correlation_matrix]{eda_plot_correlation_matrix()}},
 \code{\link[=eda_plot_density]{eda_plot_density()}},
+\code{\link[=eda_plot_density_by_class]{eda_plot_density_by_class()}},
 \code{\link[=eda_plot_histograms]{eda_plot_histograms()}},
 \code{\link[=eda_plot_missing_counts]{eda_plot_missing_counts()}},
 \code{\link[=eda_plot_missing_values]{eda_plot_missing_values()}},
 \code{\link[=eda_plot_normal_qq]{eda_plot_normal_qq()}},
 \code{\link[=eda_plot_predicted_vs_actual]{eda_plot_predicted_vs_actual()}},
+\code{\link[=eda_plot_rate]{eda_plot_rate()}},
 \code{\link[=eda_plot_residuals]{eda_plot_residuals()}},
 \code{\link[=eda_plot_scatter]{eda_plot_scatter()}},
 \code{\link[=eda_plot_scatter_cat]{eda_plot_scatter_cat()}},
 \code{\link[=eda_plot_scatter_cat_facets]{eda_plot_scatter_cat_facets()}},
 \code{\link[=eda_plot_stacked_bar]{eda_plot_stacked_bar()}},
 \code{\link[=eda_plot_target_correlations]{eda_plot_target_correlations()}},
-\code{\link[=eda_plot_transforms]{eda_plot_transforms()}}
+\code{\link[=eda_plot_transforms]{eda_plot_transforms()}},
+\code{\link[=eda_plot_trend]{eda_plot_trend()}}
 }
 \concept{EDA plots}

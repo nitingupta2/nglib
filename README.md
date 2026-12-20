@@ -12,8 +12,8 @@ What's included:
 | Scales | `scale_color_quant()`, `scale_fill_quant()`, `scale_color_quant_manual()`, `scale_fill_quant_manual()` |
 | Palettes | `get_palettes()`, `quant_pal()`, `plot_colors()`, `test_pal()`, `convert_mm_to_pts()` |
 | EDA: univariate | `eda_plot_histograms()`, `eda_plot_column()`, `eda_plot_missing_counts()`, `eda_plot_missing_values()`, `eda_plot_normal_qq()`, `eda_plot_category_dominance()` |
-| EDA: bivariate | `eda_plot_scatter()`, `eda_plot_box()`, `eda_plot_bar()`, `eda_plot_density()`, `eda_plot_stacked_bar()`, `eda_plot_transforms()` |
-| EDA: multivariate | `eda_plot_scatter_cat()`, `eda_plot_scatter_cat_facets()`, `eda_plot_heatmap()`, `eda_plot_correlation_matrix()`, `plot_correlations_gg()`, `eda_plot_association_matrix()`, `eda_plot_target_correlations()`, `eda_plot_box_by_bins()` |
+| EDA: bivariate | `eda_plot_scatter()`, `eda_plot_box()`, `eda_plot_bar()`, `eda_plot_density()`, `eda_plot_stacked_bar()`, `eda_plot_transforms()`, `eda_plot_rate()`, `eda_plot_trend()` |
+| EDA: multivariate | `eda_plot_scatter_cat()`, `eda_plot_scatter_cat_facets()`, `eda_plot_heatmap()`, `eda_plot_correlation_matrix()`, `plot_correlations_gg()`, `eda_plot_association_matrix()`, `eda_plot_target_correlations()`, `eda_plot_box_by_bins()`, `eda_plot_density_by_class()` |
 | EDA: model fit | `eda_plot_predicted_vs_actual()`, `eda_plot_residuals()` |
 | Data helpers | `find_mode()`, `%notin%`, `change_na_to()`, `change_na_to_most_common_value()`, `median_by_grouping()`, `most_common_value_by_grouping()`, `significant_digits()`, `pct_diff_lagging()`, `pct_diff_leading()`, `nearest_multiple()`, `correlation_reorder_matrix()`, `association_matrix()`, `flag_outliers()` |
 
@@ -76,6 +76,39 @@ eda_plot_density(ggplot2::diamonds, "cut", "price", xLog = TRUE,
 ```
 
 ![](man/figures/eda-density.png)
+
+To see which features separate the classes, overlay the density of each class
+for many features at once. Each curve is scaled to its own class, so small
+classes stay visible:
+
+```r
+eda_plot_density_by_class(iris, c("Sepal.Length", "Sepal.Width", "Petal.Length", "Petal.Width"),
+                          "Species")
+```
+
+![](man/figures/eda-density-by-class.png)
+
+For a yes/no target, plot its rate in each group with 95% intervals. The
+dashed line is the overall rate, and the axis labels give the row counts:
+
+```r
+dfTitanic <- tidyr::uncount(as.data.frame(Titanic), Freq)
+eda_plot_rate(dfTitanic, "Class", "Survived")
+```
+
+![](man/figures/eda-rate.png)
+
+To see how a target changes over time or along a number, plot its median,
+mean or rate. Points are sized by the number of rows, so a spike based on a
+few rows is easy to spot. Here `median` is the median house price of a Texas
+city in a month:
+
+```r
+eda_plot_trend(ggplot2::txhousing, "year", "median",
+               yLabelsScale = scales::label_dollar())
+```
+
+![](man/figures/eda-trend.png)
 
 ```r
 eda_plot_scatter_cat_facets(ggplot2::mpg, "displ", "hwy", "drv")
@@ -146,6 +179,17 @@ eda_plot_category_dominance(ggplot2::mpg, threshold = 0.6)
 ```
 
 ![](man/figures/eda-category-dominance.png)
+
+With tens of thousands of rows, points merge into a solid block. Set `nBins`
+to draw the number of rows in each small square instead; the line is still
+fitted to the rows:
+
+```r
+eda_plot_scatter(ggplot2::diamonds, "carat", "price", xLog = TRUE, yLog = TRUE,
+                 yLabelsScale = scales::label_dollar(), nBins = 60)
+```
+
+![](man/figures/eda-scatter-bins.png)
 
 To label the points that pull a linear fit the most, such as a few very
 large houses sold cheaply, use `nLabel`; `flag_outliers()` flags values far
