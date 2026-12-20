@@ -1192,7 +1192,7 @@ eda_plot_rate <- function(dfInput, feature_x, feature_y, event = NULL, nBins = 5
         coord_flip() +
         labs(title = glue::glue("{feature_y} by {feature_x}"),
              subtitle = glue::glue("Dashed line: overall share of {sprintf('%.1f', 100 * overall)}%. Intervals: 95% Wilson"),
-             x = glue::glue("{feature_x} (rows)"),
+             x = feature_x,
              y = glue::glue("Share with {feature_y} = {event}"),
              caption = if(length(vCaption) > 0) paste(vCaption, collapse = "; ") else NULL)
 

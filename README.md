@@ -110,6 +110,30 @@ eda_plot_trend(ggplot2::txhousing, "year", "median",
 
 ![](man/figures/eda-trend.png)
 
+A Date is grouped by `dateUnit`. Here `uempmed`, the median weeks of
+unemployment in each month, is averaged by year; the first and last years
+have only 6 and 4 months of data, so their points are smaller:
+
+```r
+eda_plot_trend(ggplot2::economics, "date", "uempmed", summaryFun = "mean",
+               dateUnit = "year")
+```
+
+![](man/figures/eda-trend-dates.png)
+
+For a yes/no target, the share of rows equal to `event` is plotted. Here it
+is the share of days in each week of 1973 with ozone above 70 ppb in New
+York. Ozone is missing on most days in June, so the 100% spike in late June
+rests on a single day, and its point is the smallest:
+
+```r
+dfAir <- transform(airquality, date = as.Date(paste(1973, Month, Day, sep = "-")),
+                   high_ozone = Ozone > 70)
+eda_plot_trend(dfAir, "date", "high_ozone", dateUnit = "week")
+```
+
+![](man/figures/eda-trend-share.png)
+
 ```r
 eda_plot_scatter_cat_facets(ggplot2::mpg, "displ", "hwy", "drv")
 ```

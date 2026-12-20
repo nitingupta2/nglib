@@ -40,6 +40,7 @@ test_that("bars, overall line and axes are drawn as documented", {
 
     expect_equal(axis_labels(p), c("Crew (885)", "3rd (706)", "2nd (285)", "1st (325)"))
     expect_equal(as.character(p$labels$y), "Share with Survived = Yes")
+    expect_equal(as.character(p$labels$x), "Class")
     expect_equal(p$scales$get_scales("y")$labels(0.25), "25%")
     expect_match(p$labels$subtitle, "32.3%", fixed = TRUE)
 })
