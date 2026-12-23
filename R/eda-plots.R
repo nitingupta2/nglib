@@ -1221,6 +1221,14 @@ eda_plot_rate <- function(dfInput, feature_x, feature_y, event = NULL, nBins = 5
 #' Rows where `feature_x` or `feature_y` is missing are dropped first, so they
 #' aren't in the row counts.
 #'
+#' With `feature_cat`, each category gets its own line and color, using the
+#' same periods or bins, so lines can be compared at each point. Categories
+#' are ordered by their number of rows unless `feature_cat` is an ordered
+#' factor. Categories with less than `minShare` of the rows are grouped into a
+#' grey `"Other"` line, and missing values of `feature_cat` get a light grey
+#' `"(missing)"` line. More than about five lines are hard to tell apart; raise
+#' `minShare` to group more categories.
+#'
 #' @inheritParams eda_plot_histograms
 #' @param feature_x Name of the Date or numerical column for the x axis.
 #'   Convert a date-time to Date first.
@@ -1237,10 +1245,16 @@ eda_plot_rate <- function(dfInput, feature_x, feature_y, event = NULL, nBins = 5
 #'   bins are used when quantiles are tied.
 #' @param yLabelsScale Labels for the y axis, e.g. [scales::label_dollar()].
 #'   Shares are labelled as percentages by default.
+#' @param feature_cat Optional name of a categorical column, to draw one line
+#'   per category.
+#' @param minShare Categories of `feature_cat` with less than this share of
+#'   the rows are grouped into `"Other"`, if there are at least two of them.
+#'   Use `0` to keep every category.
 #'
 #' @return A ggplot object. Its data has one row per point or empty period
-#'   with its position `x`, the number of rows `n` and the summary `y`, which
-#'   is `NA` for an empty period.
+#'   (per category with `feature_cat`, in the column `category`) with its
+#'   position `x`, the number of rows `n` and the summary `y`, which is `NA`
+#'   for an empty period.
 #' @family EDA plots
 #' @export
 #'
@@ -1250,28 +1264,28 @@ eda_plot_rate <- function(dfInput, feature_x, feature_y, event = NULL, nBins = 5
 #'
 #' # share of cars with a manual transmission, in bins of weight
 #' eda_plot_trend(mtcars, "wt", "am", event = 1, nBins = 6)
+#'
+#' # one line per city
+#' dfCities <- subset(ggplot2::txhousing,
+#'                    city %in% c("Austin", "Dallas", "Houston", "San Antonio"))
+#' eda_plot_trend(dfCities, "year", "median", feature_cat = "city",
+#'                yLabelsScale = scales::label_dollar())
 eda_plot_trend <- function(dfInput, feature_x, feature_y, event = NULL,
                            summaryFun = c("median", "mean"),
                            dateUnit = c("month", "day", "week", "quarter", "year"),
-                           nBins = 30, yLabelsScale = waiver()) {
+                           nBins = 30, yLabelsScale = waiver(),
+                           feature_cat = NULL, minShare = 0.05) {
     summaryFun <- match.arg(summaryFun)
     dateUnit <- match.arg(dateUnit)
 
-    vUnknown <- setdiff(c(feature_x, feature_y), names(dfInput))
+    vUnknown <- setdiff(c(feature_x, feature_y, feature_cat), names(dfInput))
     if(length(vUnknown) > 0) {
         stop(glue::glue("Not in `dfInput`: {paste0('`', vUnknown, '`', collapse = ', ')}"), call. = FALSE)
     }
 
     x <- dfInput[[feature_x]]
     y <- dfInput[[feature_y]]
-    isDate <- inherits(x, "Date")
-
-    if(inherits(x, "POSIXt")) {
-        stop(glue::glue("`{feature_x}` is a date-time; convert it to Date first, e.g. with as.Date()"), call. = FALSE)
-    }
-    if(!isDate && !is.numeric(x)) {
-        stop(glue::glue("`{feature_x}` must be a Date or numerical column"), call. = FALSE)
-    }
+    .check_x(x, feature_x)
 
     isShare <- !is.numeric(y) || !is.null(event)
     if(isShare) {
@@ -1292,23 +1306,43 @@ eda_plot_trend <- function(dfInput, feature_x, feature_y, event = NULL,
     x <- x[hasBoth]
     y <- y[hasBoth]
 
-    # vPoints is the position of each level of vGroups on the x axis
-    xTitle <- feature_x
-    if(isDate) {
-        vGroups <- cut(x, breaks = dateUnit)
-        vPoints <- as.Date(levels(vGroups))
-        xTitle <- glue::glue("{feature_x} (by {dateUnit})")
-    } else {
-        if(dplyr::n_distinct(x) > nBins) {
-            vGroups <- .quantile_bins(x, nBins)
-            xTitle <- glue::glue("{feature_x} ({nlevels(vGroups)} bins)")
-        } else {
-            vGroups <- factor(x)
-        }
-        vPoints <- as.vector(tapply(x, vGroups, median))
-    }
+    lGroups <- .x_groups(x, feature_x, dateUnit, nBins)
+    vGroups <- lGroups$group
+    vPoints <- lGroups$points
+    xTitle <- lGroups$title
 
     summarise_y <- if(isShare || summaryFun == "mean") mean else median
+
+    if(!is.null(feature_cat)) {
+        lCat <- .group_categories(dfInput[[feature_cat]][hasBoth], minShare)
+        df <- tibble::tibble(group = vGroups, category = lCat$category, y = y) %>%
+            group_by(category, group, .drop = FALSE) %>%
+            summarise(n = dplyr::n(),
+                      y = if(dplyr::n() > 0) {as.numeric(summarise_y(y))} else {NA_real_},
+                      .groups = "drop") %>%
+            mutate(x = vPoints[as.integer(group)]) %>%
+            select(x, category, n, y)
+
+        p <- ggplot(df, aes(x = x, y = y, color = category))
+
+        # NAs of empty periods break the lines; na.rm drops those at the ends
+        # of a line without a warning
+        if(nlevels(vGroups) > 1) {
+            p <- p + geom_line(na.rm = TRUE)
+        }
+
+        p <- p +
+            geom_point(data = dplyr::filter(df, n > 0), aes(size = n)) +
+            scale_color_manual(values = .category_colors(levels(df$category)), name = feature_cat) +
+            scale_size_area(name = "rows", max_size = 5, breaks = .count_breaks, labels = label_comma()) +
+            scale_y_continuous(labels = yLabelsScale, limits = if(isShare) c(0, NA) else NULL) +
+            guides(color = guide_legend(order = 1), size = guide_legend(order = 2)) +
+            labs(title = glue::glue("{feature_y} v/s {feature_x} by {feature_cat}"), x = xTitle, y = yTitle,
+                 caption = lCat$caption)
+
+        return(p)
+    }
+
     df <- tibble::tibble(x = vPoints,
                          n = as.vector(table(vGroups)),
                          y = as.vector(tapply(y, vGroups, summarise_y)))
@@ -1326,6 +1360,235 @@ eda_plot_trend <- function(dfInput, feature_x, feature_y, event = NULL,
         scale_y_continuous(labels = yLabelsScale, limits = if(isShare) c(0, NA) else NULL) +
         labs(title = glue::glue("{feature_y} v/s {feature_x}"), x = xTitle, y = yTitle)
 
+    return(p)
+}
+
+
+# Stops unless x is a Date or numerical column
+.check_x <- function(x, feature_x) {
+    if(inherits(x, "POSIXt")) {
+        stop(glue::glue("`{feature_x}` is a date-time; convert it to Date first, e.g. with as.Date()"), call. = FALSE)
+    }
+    if(!inherits(x, "Date") && !is.numeric(x)) {
+        stop(glue::glue("`{feature_x}` must be a Date or numerical column"), call. = FALSE)
+    }
+}
+
+
+# Groups of a Date or numerical x for a trend: Dates by dateUnit, numbers by
+# value or, with more than nBins values, by quantile bins. Returns the group of
+# each value, the position of each group on the x axis (the start of a period
+# or the median of a bin) and the axis title.
+.x_groups <- function(x, feature_x, dateUnit, nBins) {
+    xTitle <- feature_x
+    if(inherits(x, "Date")) {
+        vGroups <- cut(x, breaks = dateUnit)
+        vPoints <- as.Date(levels(vGroups))
+        xTitle <- glue::glue("{feature_x} (by {dateUnit})")
+    } else {
+        if(dplyr::n_distinct(x) > nBins) {
+            vGroups <- .quantile_bins(x, nBins)
+            xTitle <- glue::glue("{feature_x} ({nlevels(vGroups)} bins)")
+        } else {
+            vGroups <- factor(x)
+        }
+        vPoints <- as.vector(tapply(x, vGroups, median))
+    }
+    return(list(group = vGroups, points = vPoints, title = xTitle))
+}
+
+
+# Categories as a factor ordered by number of rows, largest first, unless x is
+# an ordered factor. Missing values become "(missing)". Categories with less
+# than minShare of the rows are grouped into "Other" if there are at least two
+# of them; the caption says how many were.
+.group_categories <- function(x, minShare) {
+    vOrder <- if(is.ordered(x)) {levels(x)} else {NULL}
+    vValues <- as.character(x)
+    vValues[is.na(vValues)] <- "(missing)"
+
+    vCounts <- table(vValues)
+    vRare <- setdiff(names(vCounts)[vCounts / length(vValues) < minShare], "(missing)")
+    if(length(vRare) < 2) {
+        vRare <- character(0)
+    }
+    vValues[vValues %in% vRare] <- "Other"
+
+    vCounts <- table(vValues)
+    vMain <- setdiff(names(vCounts), c("Other", "(missing)"))
+    vMain <- if(is.null(vOrder)) {
+        vMain[order(-vCounts[vMain], vMain)]
+    } else {
+        intersect(vOrder, vMain)
+    }
+    vLevels <- c(vMain, intersect(c("Other", "(missing)"), names(vCounts)))
+
+    caption <- NULL
+    if(length(vRare) > 0) {
+        caption <- glue::glue("Other: {length(vRare)} categories with less than {scales::percent(minShare)} of rows each")
+    }
+    return(list(category = factor(vValues, levels = vLevels), caption = caption))
+}
+
+
+# Colors of categories: the metro palette, or the heatmap palette for two,
+# with "Other" in grey and "(missing)" in light grey
+.category_colors <- function(vLevels) {
+    vMain <- setdiff(vLevels, c("Other", "(missing)"))
+    vMainColors <- if(length(vMain) == 2) {
+        plot_colors("heatmap", n = 2)
+    } else if(length(vMain) > 0) {
+        plot_colors("metro", n = length(vMain))
+    } else {
+        character(0)
+    }
+    vColors <- c(set_names(vMainColors, vMain), "Other" = "grey60", "(missing)" = "grey80")
+    return(vColors[vLevels])
+}
+
+
+#' Composition of a category over time or along a number
+#'
+#' MULTIVARIATE (date or numerical-categorical): how the mix of categories of
+#' `feature_cat` changes along `feature_x`, as the share of rows (`shares =
+#' TRUE`) or the number of rows in each category. Use shares when only the
+#' relative sizes matter, and counts when the totals matter too. A change in
+#' the mix, e.g. between older and newer data, can explain a change in a
+#' target.
+#'
+#' `feature_x` is grouped as in [eda_plot_trend()]: a Date by `dateUnit`, a
+#' number by value or, with more than `nBins` values, by quantile bins.
+#' Periods with no rows are left out, and the caption says how many. With
+#' `geomType = "auto"`, up to 12 periods are drawn as stacked columns and more
+#' as a stacked area.
+#'
+#' Categories are stacked by their number of rows, the largest at the bottom,
+#' unless `feature_cat` is an ordered factor. Categories with less than
+#' `minShare` of the rows are grouped into a grey `"Other"`, and missing values
+#' of `feature_cat` get a light grey `"(missing)"`. Shares of a period with
+#' fewer than `minCount` rows can swing widely, so with `shares = TRUE` such
+#' periods are faded and counted in the caption. Rows where `feature_x` is
+#' missing are dropped.
+#'
+#' @inheritParams eda_plot_trend
+#' @param feature_cat Name of the categorical column whose mix is shown.
+#' @param shares If `TRUE`, show the share of rows in each category, otherwise
+#'   the number of rows.
+#' @param minCount With `shares = TRUE`, periods with fewer rows than this are
+#'   faded. Use `1` to fade none.
+#' @param geomType `"area"` for a stacked area, `"column"` for stacked columns,
+#'   or `"auto"` to choose by the number of periods.
+#'
+#' @return A ggplot object. Its data has one row per period and category with
+#'   the position `x`, the number of rows `n`, the `share` of the period's rows,
+#'   the period's number of rows `n_period`, and `thin`, which is `TRUE` for a
+#'   period with fewer than `minCount` rows.
+#' @family EDA plots
+#' @export
+#'
+#' @examples
+#' # how often ozone was low, medium, high or missing in each month of 1973
+#' dfAir <- transform(airquality, date = as.Date(paste(1973, Month, Day, sep = "-")),
+#'                    ozone = cut(Ozone, c(0, 30, 70, Inf), labels = c("low", "medium", "high"),
+#'                                ordered_result = TRUE))
+#' eda_plot_composition(dfAir, "date", "ozone")
+#'
+#' # counts of car classes in each model year
+#' eda_plot_composition(ggplot2::mpg, "year", "class", shares = FALSE, minShare = 0.1)
+eda_plot_composition <- function(dfInput, feature_x, feature_cat, shares = TRUE,
+                                 dateUnit = c("month", "day", "week", "quarter", "year"),
+                                 nBins = 30, minShare = 0.05, minCount = 10,
+                                 geomType = c("auto", "area", "column")) {
+    dateUnit <- match.arg(dateUnit)
+    geomType <- match.arg(geomType)
+
+    vUnknown <- setdiff(c(feature_x, feature_cat), names(dfInput))
+    if(length(vUnknown) > 0) {
+        stop(glue::glue("Not in `dfInput`: {paste0('`', vUnknown, '`', collapse = ', ')}"), call. = FALSE)
+    }
+
+    x <- dfInput[[feature_x]]
+    .check_x(x, feature_x)
+    hasX <- !is.na(x)
+    if(!any(hasX)) {
+        stop(glue::glue("`{feature_x}` has no non-missing values"), call. = FALSE)
+    }
+
+    lGroups <- .x_groups(x[hasX], feature_x, dateUnit, nBins)
+    lCat <- .group_categories(dfInput[[feature_cat]][hasX], minShare)
+
+    df <- tibble::tibble(group = lGroups$group, category = lCat$category) %>%
+        count(group, category, .drop = FALSE) %>%
+        group_by(group) %>%
+        mutate(n_period = sum(n)) %>%
+        ungroup()
+
+    nEmpty <- dplyr::n_distinct(df$group[df$n_period == 0])
+
+    # the largest category is the last level, so it is stacked at the bottom;
+    # it keeps the first color, as in eda_plot_trend()
+    df <- df %>%
+        dplyr::filter(n_period > 0) %>%
+        mutate(x = lGroups$points[as.integer(group)],
+               share = n / n_period,
+               thin = n_period < minCount,
+               category = fct_rev(category)) %>%
+        select(x, category, n, share, n_period, thin)
+
+    vX <- sort(unique(df$x))
+    if(geomType == "auto") {
+        geomType <- if(length(vX) <= 12) "column" else "area"
+    }
+
+    vCaption <- lCat$caption
+    aesY <- if(shares) {aes(y = share)} else {aes(y = n)}
+
+    p <- ggplot(df, aes(x = x, fill = category))
+    if(geomType == "area") {
+        p <- p + geom_area(aesY, color = "white", linewidth = 0.2)
+    } else {
+        p <- p + geom_col(aesY, color = "white", linewidth = 0.2)
+        if(!inherits(vX, "Date")) {
+            # one tick per column, e.g. at the years 1999 and 2008
+            p <- p + scale_x_continuous(breaks = vX)
+        }
+    }
+
+    if(shares && any(df$thin)) {
+        # fade each thin period from halfway to the previous one to halfway to
+        # the next one
+        vMid <- (as.numeric(vX[-1]) + as.numeric(vX[-length(vX)])) / 2
+        vHalf <- if(length(vX) > 1) {diff(range(as.numeric(vX))) / (2 * (length(vX) - 1))} else {0.5}
+        vLower <- c(as.numeric(vX[1]) - vHalf, vMid)
+        vUpper <- c(vMid, as.numeric(vX[length(vX)]) + vHalf)
+        isThin <- vX %in% df$x[df$thin]
+        dfThin <- tibble::tibble(xmin = vLower[isThin], xmax = vUpper[isThin])
+        if(inherits(vX, "Date")) {
+            dfThin <- mutate(dfThin, xmin = as.Date(xmin), xmax = as.Date(xmax))
+        }
+        p <- p + geom_rect(data = dfThin, aes(xmin = xmin, xmax = xmax), ymin = -Inf, ymax = Inf,
+                           fill = "white", alpha = 0.6, inherit.aes = FALSE)
+        vCaption <- c(vCaption, glue::glue("{sum(isThin)} of {length(vX)} periods have fewer than {minCount} rows (faded)"))
+    }
+    if(nEmpty > 0) {
+        vCaption <- c(vCaption, glue::glue("{nEmpty} periods with no rows left out"))
+    }
+
+    p <- p +
+        scale_fill_manual(values = .category_colors(rev(levels(df$category))), name = feature_cat) +
+        labs(title = glue::glue("{feature_cat} by {feature_x}"),
+             x = lGroups$title,
+             caption = if(length(vCaption) > 0) paste(vCaption, collapse = "; ") else NULL)
+
+    if(shares) {
+        p <- p +
+            scale_y_continuous(labels = scales::label_percent(), expand = expansion(mult = 0)) +
+            labs(y = "Share of rows")
+    } else {
+        p <- p +
+            scale_y_continuous(labels = label_comma(), expand = expansion(mult = c(0, 0.05))) +
+            labs(y = "Rows")
+    }
     return(p)
 }
 

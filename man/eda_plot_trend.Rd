@@ -12,7 +12,9 @@ eda_plot_trend(
   summaryFun = c("median", "mean"),
   dateUnit = c("month", "day", "week", "quarter", "year"),
   nBins = 30,
-  yLabelsScale = waiver()
+  yLabelsScale = waiver(),
+  feature_cat = NULL,
+  minShare = 0.05
 )
 }
 \arguments{
@@ -39,11 +41,19 @@ bins are used when quantiles are tied.}
 
 \item{yLabelsScale}{Labels for the y axis, e.g. \code{\link[scales:label_dollar]{scales::label_dollar()}}.
 Shares are labelled as percentages by default.}
+
+\item{feature_cat}{Optional name of a categorical column, to draw one line
+per category.}
+
+\item{minShare}{Categories of \code{feature_cat} with less than this share of
+the rows are grouped into \code{"Other"}, if there are at least two of them.
+Use \code{0} to keep every category.}
 }
 \value{
 A ggplot object. Its data has one row per point or empty period
-with its position \code{x}, the number of rows \code{n} and the summary \code{y}, which
-is \code{NA} for an empty period.
+(per category with \code{feature_cat}, in the column \code{category}) with its
+position \code{x}, the number of rows \code{n} and the summary \code{y}, which is \code{NA}
+for an empty period.
 }
 \description{
 BIVARIATE (date or numerical-numerical or binary): a line of the median or
@@ -65,6 +75,14 @@ of rows, each drawn at the median \code{feature_x} of its rows.
 
 Rows where \code{feature_x} or \code{feature_y} is missing are dropped first, so they
 aren't in the row counts.
+
+With \code{feature_cat}, each category gets its own line and color, using the
+same periods or bins, so lines can be compared at each point. Categories
+are ordered by their number of rows unless \code{feature_cat} is an ordered
+factor. Categories with less than \code{minShare} of the rows are grouped into a
+grey \code{"Other"} line, and missing values of \code{feature_cat} get a light grey
+\code{"(missing)"} line. More than about five lines are hard to tell apart; raise
+\code{minShare} to group more categories.
 }
 \examples{
 eda_plot_trend(ggplot2::txhousing, "year", "median", yLabelsScale = scales::label_dollar())
@@ -72,6 +90,12 @@ eda_plot_trend(ggplot2::economics, "date", "uempmed", summaryFun = "mean", dateU
 
 # share of cars with a manual transmission, in bins of weight
 eda_plot_trend(mtcars, "wt", "am", event = 1, nBins = 6)
+
+# one line per city
+dfCities <- subset(ggplot2::txhousing,
+                   city \%in\% c("Austin", "Dallas", "Houston", "San Antonio"))
+eda_plot_trend(dfCities, "year", "median", feature_cat = "city",
+               yLabelsScale = scales::label_dollar())
 }
 \seealso{
 Other EDA plots:
@@ -81,6 +105,7 @@ Other EDA plots:
 \code{\link[=eda_plot_box_by_bins]{eda_plot_box_by_bins()}},
 \code{\link[=eda_plot_category_dominance]{eda_plot_category_dominance()}},
 \code{\link[=eda_plot_column]{eda_plot_column()}},
+\code{\link[=eda_plot_composition]{eda_plot_composition()}},
 \code{\link[=eda_plot_correlation_matrix]{eda_plot_correlation_matrix()}},
 \code{\link[=eda_plot_density]{eda_plot_density()}},
 \code{\link[=eda_plot_density_by_class]{eda_plot_density_by_class()}},

@@ -72,6 +72,7 @@ Other EDA plots:
 \code{\link[=eda_plot_box_by_bins]{eda_plot_box_by_bins()}},
 \code{\link[=eda_plot_category_dominance]{eda_plot_category_dominance()}},
 \code{\link[=eda_plot_column]{eda_plot_column()}},
+\code{\link[=eda_plot_composition]{eda_plot_composition()}},
 \code{\link[=eda_plot_correlation_matrix]{eda_plot_correlation_matrix()}},
 \code{\link[=eda_plot_density]{eda_plot_density()}},
 \code{\link[=eda_plot_density_by_class]{eda_plot_density_by_class()}},

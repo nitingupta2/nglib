@@ -160,3 +160,114 @@ test_that("eda_plot_trend rejects bad inputs", {
     expect_error(eda_plot_trend(df, "nope", "y"), "Not in `dfInput`: `nope`")
     expect_error(eda_plot_trend(df, "day", "nope"), "Not in `dfInput`: `nope`")
 })
+
+# 6 rows: "a" in January (2), February and May; "b" in January and March
+dfCat <- data.frame(day = as.Date(c("2020-01-05", "2020-01-20", "2020-02-03", "2020-05-09", "2020-01-10", "2020-03-01")),
+                    y = c(1, 3, 10, 20, 7, 9),
+                    g = c("a", "a", "a", "a", "b", "b"))
+
+test_that("feature_cat draws one line per category over shared periods", {
+    p <- eda_plot_trend(dfCat, "day", "y", feature_cat = "g")
+    expect_named(p$data, c("x", "category", "n", "y"))
+    expect_equal(levels(p$data$category), c("a", "b"))
+    a <- p$data[p$data$category == "a", ]
+    b <- p$data[p$data$category == "b", ]
+    expect_equal(a$x, as.Date(paste0("2020-0", 1:5, "-01")))
+    expect_equal(b$x, a$x)
+    expect_equal(a$n, c(2, 1, 0, 0, 1))
+    expect_equal(a$y, c(2, 10, NA, NA, 20))
+    expect_equal(b$n, c(1, 0, 1, 0, 0))
+    expect_equal(b$y, c(7, NA, 9, NA, NA))
+
+    # empty periods break the lines without a warning, also at the ends
+    expect_no_warning(bd <- ggplot2::ggplot_build(p))
+    expect_equal(sum(!is.na(bd$data[[1]]$y)), 5)
+    expect_equal(nrow(bd$data[[2]]), 5)
+    expect_equal(as.character(p$labels$title), "y v/s day by g")
+    expect_equal(p$scales$get_scales("colour")$name, "g")
+    expect_equal(p$scales$get_scales("size")$name, "rows")
+})
+
+test_that("categories are summarised like the whole data", {
+    dfCities <- subset(ggplot2::txhousing, city %in% c("Austin", "Dallas", "Houston"))
+    p <- eda_plot_trend(dfCities, "year", "median", feature_cat = "city")
+    d <- p$data[p$data$category == "Austin" & p$data$x == 2014, ]
+    austin <- dfCities$median[dfCities$city == "Austin" & dfCities$year == 2014]
+    expect_equal(d$y, median(austin, na.rm = TRUE))
+    expect_equal(d$n, sum(!is.na(austin)))
+
+    p <- eda_plot_trend(dfCities, "year", "median", feature_cat = "city", summaryFun = "mean")
+    expect_equal(p$data$y[p$data$category == "Austin" & p$data$x == 2014], mean(austin, na.rm = TRUE))
+
+    # shares of a yes/no target
+    df <- transform(mtcars, am = factor(am, labels = c("auto", "manual")))
+    p <- eda_plot_trend(df, "gear", "am", feature_cat = "cyl", minShare = 0)
+    d <- p$data[p$data$category == "4" & p$data$x == 4, ]
+    expect_equal(d$y, mean(mtcars$am[mtcars$cyl == 4 & mtcars$gear == 4]))
+    expect_equal(as.character(p$labels$y), "Share with am = manual")
+    expect_buildable(p)
+})
+
+test_that("bins of a numerical feature are shared by all categories", {
+    p <- eda_plot_trend(ggplot2::mpg, "displ", "hwy", feature_cat = "drv", nBins = 10)
+    whole <- eda_plot_trend(ggplot2::mpg, "displ", "hwy", nBins = 10)
+    expect_equal(sort(unique(p$data$x)), whole$data$x)
+    expect_equal(as.vector(tapply(p$data$n, p$data$x, sum)), whole$data$n)
+    expect_equal(as.character(p$labels$x), as.character(whole$labels$x))
+})
+
+test_that("categories are ordered by rows and colored by the package palettes", {
+    df <- data.frame(x = 1:100, y = 1, g = rep(c("small", "big", "mid"), c(20, 50, 30)))
+    p <- eda_plot_trend(df, "x", "y", feature_cat = "g")
+    expect_equal(levels(p$data$category), c("big", "mid", "small"))
+    sc <- ggplot2::ggplot_build(p)$plot$scales$get_scales("colour")
+    expect_equal(unname(sc$palette.cache), plot_colors("metro", n = 3))
+
+    p <- eda_plot_trend(transform(df, g = factor(g, levels = c("small", "mid", "big"), ordered = TRUE)),
+                        "x", "y", feature_cat = "g")
+    expect_equal(levels(p$data$category), c("small", "mid", "big"))
+
+    b <- ggplot2::ggplot_build(eda_plot_trend(mtcars, "wt", "mpg", feature_cat = "am"))$data[[2]]
+    expect_setequal(unique(b$colour), get_palettes()$heatmap)
+})
+
+test_that("rare categories are grouped into a grey Other", {
+    df <- data.frame(x = 1:100, y = 1:100, g = rep(c("a", "b", "c", "d"), c(50, 45, 3, 2)))
+    p <- eda_plot_trend(df, "x", "y", feature_cat = "g")
+    expect_equal(levels(p$data$category), c("a", "b", "Other"))
+    expect_equal(sum(p$data$n[p$data$category == "Other"]), 5)
+    expect_equal(as.character(p$labels$caption), "Other: 2 categories with less than 5% of rows each")
+    b <- ggplot2::ggplot_build(p)$data[[2]]
+    expect_true(all(b$colour[b$group == 3] == "grey60"))
+
+    p <- eda_plot_trend(df, "x", "y", feature_cat = "g", minShare = 0.02)
+    expect_equal(levels(p$data$category), c("a", "b", "c", "d"))
+    expect_null(p$labels$caption)
+    p <- eda_plot_trend(df, "x", "y", feature_cat = "g", minShare = 0.5)
+    expect_equal(levels(p$data$category), c("a", "Other"))
+    expect_equal(as.character(p$labels$caption), "Other: 3 categories with less than 50% of rows each")
+
+    # a single rare category keeps its name
+    df$g[df$g == "d"] <- "c"
+    expect_equal(levels(eda_plot_trend(df, "x", "y", feature_cat = "g")$data$category), c("a", "b", "c"))
+})
+
+test_that("missing categories get their own line and are never grouped", {
+    df <- data.frame(x = 1:100, y = 1:100, g = rep(c("a", "b", "c", "d", NA), c(50, 44, 3, 2, 1)))
+    p <- eda_plot_trend(df, "x", "y", feature_cat = "g")
+    expect_equal(levels(p$data$category), c("a", "b", "Other", "(missing)"))
+    expect_equal(sum(p$data$n[p$data$category == "(missing)"]), 1)
+    sc <- ggplot2::ggplot_build(p)$plot$scales$get_scales("colour")
+    expect_equal(unname(sc$palette.cache[3:4]), c("grey60", "grey80"))
+
+    # rows with a missing x or y are dropped before counting and grouping:
+    # of the 50 rows left, "c" has 6% and only "d" is rare
+    df$y[df$g %in% "a"] <- NA
+    p <- eda_plot_trend(df, "x", "y", feature_cat = "g")
+    expect_equal(levels(p$data$category), c("b", "c", "d", "(missing)"))
+    expect_equal(sum(p$data$n), 50)
+})
+
+test_that("feature_cat must be a column", {
+    expect_error(eda_plot_trend(dfCat, "day", "y", feature_cat = "nope"), "Not in `dfInput`: `nope`")
+})

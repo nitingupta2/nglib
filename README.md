@@ -13,7 +13,7 @@ What's included:
 | Palettes | `get_palettes()`, `quant_pal()`, `plot_colors()`, `test_pal()`, `convert_mm_to_pts()` |
 | EDA: univariate | `eda_plot_histograms()`, `eda_plot_column()`, `eda_plot_missing_counts()`, `eda_plot_missing_values()`, `eda_plot_normal_qq()`, `eda_plot_category_dominance()` |
 | EDA: bivariate | `eda_plot_scatter()`, `eda_plot_box()`, `eda_plot_bar()`, `eda_plot_density()`, `eda_plot_stacked_bar()`, `eda_plot_transforms()`, `eda_plot_rate()`, `eda_plot_trend()` |
-| EDA: multivariate | `eda_plot_scatter_cat()`, `eda_plot_scatter_cat_facets()`, `eda_plot_heatmap()`, `eda_plot_correlation_matrix()`, `plot_correlations_gg()`, `eda_plot_association_matrix()`, `eda_plot_target_correlations()`, `eda_plot_box_by_bins()`, `eda_plot_density_by_class()` |
+| EDA: multivariate | `eda_plot_scatter_cat()`, `eda_plot_scatter_cat_facets()`, `eda_plot_heatmap()`, `eda_plot_correlation_matrix()`, `plot_correlations_gg()`, `eda_plot_association_matrix()`, `eda_plot_target_correlations()`, `eda_plot_box_by_bins()`, `eda_plot_density_by_class()`, `eda_plot_composition()` |
 | EDA: model fit | `eda_plot_predicted_vs_actual()`, `eda_plot_residuals()` |
 | Data helpers | `find_mode()`, `%notin%`, `change_na_to()`, `change_na_to_most_common_value()`, `median_by_grouping()`, `most_common_value_by_grouping()`, `significant_digits()`, `pct_diff_lagging()`, `pct_diff_leading()`, `nearest_multiple()`, `correlation_reorder_matrix()`, `association_matrix()`, `flag_outliers()` |
 
@@ -133,6 +133,30 @@ eda_plot_trend(dfAir, "date", "high_ozone", dateUnit = "week")
 ```
 
 ![](man/figures/eda-trend-share.png)
+
+With `feature_cat`, each category gets its own line. Categories with less than
+`minShare` of the rows are grouped into a grey "Other" line:
+
+```r
+dfCities <- subset(ggplot2::txhousing, city %in% c("Austin", "Dallas", "Houston", "San Antonio"))
+eda_plot_trend(dfCities, "year", "median", feature_cat = "city",
+               yLabelsScale = scales::label_dollar())
+```
+
+![](man/figures/eda-trend-categories.png)
+
+To see how the mix of a category changes over time, plot the share of rows in
+each category. In the Ames housing data, partial sales of new homes shrink
+after 2007; the last quarter is faded because it has only 8 sales, and the
+three rarest sale conditions are grouped into "Other":
+
+```r
+# install.packages("modeldata")
+dfAmes <- transform(modeldata::ames, Date_Sold = as.Date(paste(Year_Sold, Mo_Sold, 1, sep = "-")))
+eda_plot_composition(dfAmes, "Date_Sold", "Sale_Condition", dateUnit = "quarter")
+```
+
+![](man/figures/eda-composition.png)
 
 ```r
 eda_plot_scatter_cat_facets(ggplot2::mpg, "displ", "hwy", "drv")

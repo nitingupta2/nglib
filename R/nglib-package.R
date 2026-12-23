@@ -23,7 +23,8 @@
 #'   [eda_plot_heatmap()], [eda_plot_correlation_matrix()],
 #'   [plot_correlations_gg()], [eda_plot_association_matrix()],
 #'   [eda_plot_target_correlations()], [eda_plot_box_by_bins()],
-#'   [eda_plot_density_by_class()].
+#'   [eda_plot_density_by_class()],
+#'   [eda_plot_composition()].
 #' * Model fit: [eda_plot_predicted_vs_actual()], [eda_plot_residuals()].
 #'
 #' @section Data helpers:
@@ -54,7 +55,7 @@
 
 globalVariables(c(
     "AssocVal", "CorVal", "Var1", "Var2", "abs_error", "actual", "bin",
-    "category",
+    "category", "group", "n_period", "thin", "xmax", "xmin",
     "correlation", "dominant_level", "dominated", "feature", "feature_class",
     "id", "influence", "intercept", "is_event", "label", "level", "lower",
     "panel", "rank", "rate", "side", "slope",

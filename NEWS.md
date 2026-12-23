@@ -1,3 +1,19 @@
+# nglib 1.6.0
+
+New EDA plot:
+
+* `eda_plot_composition()`: how the mix of a categorical feature changes over
+  time or along a number, as shares (stacked 100% area or columns) or counts.
+  Periods with too few rows for reliable shares are faded.
+
+Changes:
+
+* `eda_plot_trend()` has new last arguments `feature_cat`, to draw one line
+  per category, and `minShare`.
+* In both, categories with less than `minShare` of the rows (5% by default)
+  are grouped into a grey "Other", and missing values get a "(missing)"
+  category of their own.
+
 # nglib 1.5.0
 
 New EDA plots:
